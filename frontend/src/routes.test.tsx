@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Rola } from './api/types'
+import { accountHandlers } from './test/fixtures/account'
 import { loggedInAs } from './test/fixtures/auth'
 import { catalogHandlers } from './test/fixtures/catalog'
 import { renderApp } from './test/render'
@@ -15,7 +16,6 @@ const SCREENS: [path: string, heading: string][] = [
   ['/app/odblokuj/12', 'Odblokowywanie'],
   ['/app/przejazd', 'Aktywny przejazd'],
   ['/app/przejazdy', 'Historia przejazdów'],
-  ['/app/portfel', 'Portfel'],
   ['/app/profil', 'Profil'],
   ['/app/zglos-usterke', 'Zgłoś usterkę'],
   ['/app/zgloszenia', 'Moje zgłoszenia'],
@@ -165,12 +165,16 @@ describe.each([
       ...loggedInAs(
         start === '/app' ? 'klient' : start === '/serwis' ? 'serwisant' : 'administrator',
       ),
+      ...accountHandlers, // the wallet screen is real (lazy page)
+      ...catalogHandlers,
     )
     renderApp(start)
     const nav = await screen.findByRole('navigation', { name: navLabel })
     for (const [i, link] of links.entries()) {
       await userEvent.click(within(nav).getByRole('link', { name: link }))
-      expect(screen.getByRole('heading', { level: 1, name: headings[i] })).toBeInTheDocument()
+      expect(
+        await screen.findByRole('heading', { level: 1, name: headings[i] }),
+      ).toBeInTheDocument()
       expect(within(nav).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
       expect(
         within(nav)

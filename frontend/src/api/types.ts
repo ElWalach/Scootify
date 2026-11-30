@@ -90,3 +90,31 @@ export type Pricing = {
 export type Stats = { pojazdy: number; dostepne: number; ocena: number }
 
 export type ContactRequest = { imie: string; email: string; wiadomosc: string }
+
+// ── My account (docs/api.md: "My account – /api/me/*") ──
+export type ActivePackage = {
+  nazwa: string
+  /** `null` for unlimited subscriptions. */
+  pozostaleMinuty: number | null
+  /** ISO time; `null` when the package never expires. */
+  waznyDo: string | null
+}
+
+export type Wallet = {
+  saldo: number
+  aktywnyPakiet: ActivePackage | null
+  metodaPlatnosci: { typ: string; ostatnie4: string }
+}
+
+export type TransactionType = 'doladowanie' | 'przejazd' | 'pakiet' | 'kara'
+
+/** `kwota` is positive for money in, negative for money out. */
+export type Transaction = {
+  id: number
+  typ: TransactionType
+  kwota: number
+  opis: string | null
+  utworzono: string
+}
+
+export type BuyPackageResponse = { saldo: number; aktywnyPakiet: ActivePackage }
