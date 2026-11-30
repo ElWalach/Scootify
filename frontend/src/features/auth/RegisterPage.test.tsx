@@ -1,10 +1,12 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { apiError, loggedInAs, userFixture } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+
+vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
 type Values = Partial<Record<'name' | 'email' | 'phone' | 'pass' | 'pass2', string>>
 
