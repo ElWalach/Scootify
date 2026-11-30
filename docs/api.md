@@ -73,3 +73,81 @@ Public liveness probe.
 ```bash
 curl http://localhost:8080/scootify/api/health
 ```
+
+## Auth – `/api/auth/*`
+
+<!-- Filled by #18. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Scooter catalog – `/api/scooters`
+
+<!-- Filled by #12, #20. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Public content – pricing, zones, stats, contact
+
+<!-- Filled by #13. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Rides – `/api/rides/*`
+
+<!-- Filled by #21. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## My account – `/api/me/*`
+
+<!-- Filled by #22, #23. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Fault reports – `/api/reports`
+
+<!-- Filled by #23, #32. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Admin – fleet
+
+<!-- Filled by #30. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Admin – dashboard & rentals
+
+<!-- Filled by #31. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Admin – users
+
+<!-- Filled by #33. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Admin – pricing & zones
+
+<!-- Filled by #34. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Service – tasks & map
+
+<!-- Filled by #41. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Service – on-site actions
+
+<!-- Filled by #42. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
+
+## Service – relocation
+
+<!-- Filled by #43. Replace this comment with the section; keep other sections untouched. -->
+
+_Not implemented yet._
