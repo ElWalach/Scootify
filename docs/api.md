@@ -46,6 +46,7 @@ otherwise `403 BRAK_UPRAWNIEN`.
 | 404    | `NIE_ZNALEZIONO`      | resource doesn't exist                    |
 | 405    | `METODA_NIEDOZWOLONA` | HTTP method not supported for this URL    |
 | 409    | `KONFLIKT`            | state conflict (e.g. scooter already rented) |
+| 429    | `ZA_DUZO_ZAPYTAN`     | rate limit exceeded (e.g. contact form)   |
 | 500    | `BLAD_SERWERA`        | unexpected error (details only in server log) |
 
 **Pagination** – list endpoints accept `?strona=1&liczba=20` (`strona` ≥ 1, default 1; `liczba` 1..100, default 20;
@@ -88,9 +89,78 @@ _Not implemented yet._
 
 ## Public content – pricing, zones, stats, contact
 
-<!-- Filled by #13. Replace this comment with the section; keep other sections untouched. -->
+All four endpoints are public (no login). Only `POST /api/contact` needs the CSRF header.
 
-_Not implemented yet._
+### `GET /api/pricing`
+
+Active price-list entries (`aktywny = 1`) ordered by `kolejnosc`. Params: none.
+
+- `200` – array of:
+
+```json
+[
+  { "id": 1, "nazwa": "Minutowy", "typ": "minutowy", "cena": 0.5, "oplataOdblokowanie": 3.0,
+    "minuty": null, "waznoscDni": null, "opis": "Płacisz tylko za przejechane minuty.",
+    "cechy": ["Bez zobowiązań", "Rozliczenie co minutę"], "wyrozniony": false },
+  { "id": 2, "nazwa": "Pakiet 60", "typ": "pakiet", "cena": 25.0, "oplataOdblokowanie": 0.0,
+    "minuty": 60, "waznoscDni": 30, "opis": null, "cechy": [], "wyrozniony": true }
+]
+```
+
+`typ` is `"minutowy" | "pakiet" | "abonament"`. `cechy` is always an array (empty when none). `minuty` and
+`waznoscDni` are `null` when not applicable.
+
+### `GET /api/zones`
+
+Zones with polygons for the map.
+
+- Query: `typ` (optional) – `parkowanie` | `popyt` | `obszar`; any other value → `400 WALIDACJA` (`pola.typ`).
+- `200` – array ordered by `id`:
+
+```json
+[ { "id": 1, "nazwa": "Rynek", "typ": "parkowanie",
+    "wielokat": [[51.11, 17.03], [51.12, 17.04], [51.11, 17.05]], "liczbaHulajnog": 12 } ]
+```
+
+`wielokat` is a list of `[lat, lng]` pairs (empty array if the zone has no polygon). `liczbaHulajnog` counts all
+scooters assigned to the zone, whatever their status.
+
+### `GET /api/stats`
+
+Numbers for the home hero. Params: none.
+
+- `200`:
+
+```json
+{ "pojazdy": 120, "dostepne": 87, "ocena": 4.8 }
+```
+
+`pojazdy` – all scooters, `dostepne` – those with status `dostepna`, `ocena` – constant `4.8`.
+
+### `POST /api/contact`
+
+Stores a message from the contact form.
+
+- Headers: `Content-Type: application/json`, `X-Requested-With: XMLHttpRequest`.
+- Body:
+
+```json
+{ "imie": "Anna", "email": "anna@example.com", "wiadomosc": "Czy mogę zwrócić hulajnogę poza strefą?" }
+```
+
+- Validation (values are trimmed): `imie` 1–80 characters, `email` valid address ≤ 120 characters, `wiadomosc`
+  10–2000 characters.
+- `201` – `{ "id": 17 }`
+- `400 WALIDACJA` – all invalid fields are listed in `pola` (`imie`, `email`, `wiadomosc`).
+- `403 BRAK_UPRAWNIEN` – missing CSRF header.
+- `429 ZA_DUZO_ZAPYTAN` – more than 5 valid messages within an hour from one session (sliding window kept in the
+  `HttpSession`; invalid submissions don't count, a new session starts a new quota).
+
+```bash
+curl -i -c jar -X POST http://localhost:8080/scootify/api/contact \
+  -H 'Content-Type: application/json' -H 'X-Requested-With: XMLHttpRequest' \
+  -d '{"imie":"Anna","email":"anna@example.com","wiadomosc":"Dzień dobry, mam pytanie."}'
+```
 
 ## Rides – `/api/rides/*`
 
