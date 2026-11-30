@@ -60,7 +60,7 @@ const CLIENT: Screen[] = [
   ['odblokuj/:id', 'Odblokowywanie'],
   ['przejazd', 'Aktywny przejazd'],
   ['przejazdy', 'Historia przejazdów'],
-  ['portfel', 'Portfel'],
+  ['portfel', 'Portfel', page(() => import('./features/client/WalletPage'))],
   ['profil', 'Profil'],
   ['zglos-usterke', 'Zgłoś usterkę'],
   ['zgloszenia', 'Moje zgłoszenia'],
