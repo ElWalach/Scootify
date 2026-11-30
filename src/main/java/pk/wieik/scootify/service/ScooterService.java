@@ -60,7 +60,7 @@ public class ScooterService {
         return new Strefa(r.strefaId(), r.strefaNazwa(), r.strefaTyp());
     }
 
-    private static Scooter toScooter(CatalogRow r) {
+    static Scooter toScooter(CatalogRow r) {
         return new Scooter(r.id(), r.kodQr(), r.status(), r.bateria(), r.szerokosc(), r.dlugosc(), zasiegKm(r),
                 model(r), strefa(r), r.odleglosc());
     }
