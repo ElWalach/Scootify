@@ -1,9 +1,11 @@
 import { createBrowserRouter } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { Suspense, lazy } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { Rola } from './api/types'
 import { Placeholder } from './components/Placeholder'
 import { RequireRole } from './components/RequireRole'
+import { Spinner } from './components/ui'
 import { LoginPage, RegisterPage } from './features/auth'
 import { AdminLayout } from './layouts/AdminLayout'
 import { ClientLayout } from './layouts/ClientLayout'
@@ -21,6 +23,26 @@ import { NotFound } from './pages/NotFound'
  * element to THEIR line only – this keeps parallel PRs from conflicting in this file.
  */
 type Screen = readonly [path: string, title: string, element?: ReactNode]
+
+/**
+ * Lazy page for a screen line: `['portfel', 'Portfel', page(() => import('./features/client/WalletPage'))]`.
+ * The module must `export default` the page component. Using it means a feature PR adds NO import line here
+ * (parallel PRs kept conflicting on imports) and each page becomes its own chunk.
+ */
+export function page(load: () => Promise<{ default: ComponentType }>): ReactNode {
+  const Page = lazy(load)
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Spinner size={32} />
+        </div>
+      }
+    >
+      <Page />
+    </Suspense>
+  )
+}
 
 const PUBLIC: Screen[] = [
   ['', 'Strona główna', <HomePage />],
