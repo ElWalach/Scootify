@@ -56,9 +56,14 @@ const PUBLIC: Screen[] = [
 const CLIENT: Screen[] = [
   ['', 'Mapa', page(() => import('./features/client/ClientMapPage'))],
   ['hulajnoga/:id', 'Szczegóły hulajnogi'],
-  ['odblokuj', 'Odblokuj hulajnogę'],
-  ['odblokuj/:id', 'Odblokowywanie'],
-  ['przejazd', 'Aktywny przejazd'],
+  ['odblokuj', 'Odblokuj hulajnogę', page(() => import('./features/client/UnlockByCodePage'))],
+  ['odblokuj/:id', 'Odblokowywanie', page(() => import('./features/client/UnlockPage'))],
+  ['przejazd', 'Aktywny przejazd', page(() => import('./features/client/ActiveRidePage'))],
+  [
+    'przejazd/:id/podsumowanie',
+    'Podsumowanie przejazdu',
+    page(() => import('./features/client/RideSummaryPage')),
+  ],
   ['przejazdy', 'Historia przejazdów', page(() => import('./features/client/RideHistoryPage'))],
   ['portfel', 'Portfel', page(() => import('./features/client/WalletPage'))],
   ['profil', 'Profil', page(() => import('./features/client/ProfilePage'))],
