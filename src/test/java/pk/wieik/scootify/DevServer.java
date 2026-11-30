@@ -1,0 +1,18 @@
+package pk.wieik.scootify;
+
+import org.apache.catalina.startup.Tomcat;
+import pk.wieik.scootify.db.Database;
+import pk.wieik.scootify.testing.TestServer;
+
+/**
+ * Runs the backend without IntelliJ at http://localhost:8080/scootify (DB from scootify.db.path / default).
+ * ./mvnw -q test-compile exec:java -Dexec.mainClass=pk.wieik.scootify.DevServer -Dexec.classpathScope=test
+ */
+public final class DevServer {
+    public static void main(String[] args) throws Exception {
+        Tomcat tomcat = TestServer.startTomcat(8080);
+        System.out.println("Scootify running: http://localhost:8080" + TestServer.CONTEXT_PATH
+                + "/logowanie  (DB: " + Database.getDatabaseFile() + ")");
+        tomcat.getServer().await();
+    }
+}

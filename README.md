@@ -37,3 +37,15 @@ The goal of this project is to develop a comprehensive system for efficiently ma
 - **QR Code Scanner** – identify scooters and register service operations.
 - **Battery Replacement** – record battery replacement operations.
 - **Scooter Collection** – collect
+
+
+## Running locally without IntelliJ
+
+Needs only a JDK 17+. Starts the backend on embedded Tomcat 11 at <http://localhost:8080/scootify/logowanie>:
+
+```bash
+./mvnw -q test-compile exec:java -Dexec.mainClass=pk.wieik.scootify.DevServer -Dexec.classpathScope=test
+```
+
+The SQLite file is taken from `-Dscootify.db.path=...`, then env `SCOOTIFY_DB_PATH`, then `~/data/scootify/scootify.db`.
+Run all tests with `./mvnw -B verify`.
