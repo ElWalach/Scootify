@@ -64,6 +64,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(409, "KONFLIKT", komunikat, Map.of());
     }
 
+    public static ApiException zaDuzoZapytan(String komunikat) {
+        return new ApiException(429, "ZA_DUZO_ZAPYTAN", komunikat, Map.of());
+    }
+
     public static ApiException bladSerwera() {
         return new ApiException(500, "BLAD_SERWERA", "Wystąpił nieoczekiwany błąd serwera.", Map.of());
     }
