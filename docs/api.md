@@ -151,8 +151,8 @@ curl 'http://localhost:8080/scootify/api/scooters?minLat=52.22&maxLat=52.24&minL
 
 ### `GET /api/scooters/{id}`
 
-Public. Returns the same `Scooter` (without `odleglosc`) plus `numerSeryjny` (string \| null), `dataZakupu`
-(`yyyy-MM-dd` \| null) and `online` (boolean).
+Public. Returns the same `Scooter` (without `odleglosc`) plus `numerSeryjny` (string or null), `dataZakupu`
+(`yyyy-MM-dd` or null) and `online` (boolean).
 
 - `200` – scooter object.
 - `404 NIE_ZNALEZIONO` – unknown id, non-numeric id, or a scooter hidden by the privacy rule above.
