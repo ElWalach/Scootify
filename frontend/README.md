@@ -2,7 +2,7 @@
 
 React + TypeScript (strict) SPA built with Vite. Conventions: `docs/architecture.md` section 3.
 
-Requires Node >= 20 (`nvm use` reads `.nvmrc`).
+Requires Node >= 22.22 (24 LTS recommended) (`nvm use` reads `.nvmrc`).
 
 ## Install
 
