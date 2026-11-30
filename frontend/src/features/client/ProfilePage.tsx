@@ -1,14 +1,14 @@
 import { ChevronRight, CircleHelp, LogOut, Pencil, Wrench } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { MeWithNotifications } from '../../api/account'
 import { useLogout, useMe } from '../../api/auth'
+import type { User } from '../../api/types'
 import { ErrorState, Spinner } from '../../components/ui'
 import { NotificationsToggle } from './profile/NotificationsToggle'
 import { PasswordForm } from './profile/PasswordForm'
 import { PersonalDataForm } from './profile/PersonalDataForm'
 import { initialsOf, memberSince } from './profile/format'
 
-/** `/app/profil` – account header, personal data, password, notifications, links and logout (spec K-7). */
+/** `/app/profil` – account header, personal data, password, notifications, links and logout (docs/design/screens/client-07-profile.md). */
 export default function ProfilePage() {
   const { data: me, isPending, isError, refetch } = useMe()
 
@@ -24,14 +24,25 @@ export default function ProfilePage() {
   }
   // The route guard only renders this page for a logged-in user; a null user is the moment after logout.
   if (!me) return null
-  return <ProfileContent user={me as MeWithNotifications} />
+  return <ProfileContent user={me} />
 }
 
-function ProfileContent({ user }: { user: MeWithNotifications }) {
+function ProfileContent({ user }: { user: User }) {
   const navigate = useNavigate()
   const logout = useLogout()
   const name = user.imieNazwisko ?? user.login
   const since = memberSince(user.utworzono)
+
+  // mutateAsync, not mutate(…, { onSettled }): clearing the session makes the route guard re-render, and a
+  // per-call callback can be dropped once this component unmounts. The hook already clears the cache on error too.
+  const onLogout = async () => {
+    try {
+      await logout.mutateAsync()
+    } catch {
+      // the local session is cleared regardless; still leave the account screen
+    }
+    navigate('/', { replace: true })
+  }
 
   return (
     <div className="flex flex-col gap-6 px-5 pt-6 pb-8">
@@ -40,7 +51,7 @@ function ProfileContent({ user }: { user: MeWithNotifications }) {
       <header className="rounded-card border-line flex items-center gap-4 border bg-white p-4">
         <span
           aria-hidden
-          className="bg-accent text-brand font-display flex size-16 shrink-0 items-center justify-center rounded-full text-[1.625rem] font-bold"
+          className="bg-accent text-brand text-h2 flex size-16 shrink-0 items-center justify-center rounded-full"
         >
           {initialsOf(user.imieNazwisko, user.login)}
         </span>
@@ -73,7 +84,7 @@ function ProfileContent({ user }: { user: MeWithNotifications }) {
         <PasswordForm />
       </section>
 
-      <NotificationsToggle enabled={user.powiadomienia ?? true} />
+      <NotificationsToggle />
 
       <nav
         aria-label="Konto"
@@ -97,9 +108,7 @@ function ProfileContent({ user }: { user: MeWithNotifications }) {
       <button
         type="button"
         disabled={logout.isPending}
-        onClick={() =>
-          logout.mutate(undefined, { onSettled: () => navigate('/', { replace: true }) })
-        }
+        onClick={onLogout}
         className="rounded-btn border-danger-fg text-danger-fg hover:bg-danger-bg text-ui flex h-11 w-full items-center justify-center gap-2 border bg-white font-sans transition-colors disabled:opacity-60"
       >
         <LogOut aria-hidden size={18} />

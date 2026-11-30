@@ -73,10 +73,21 @@ export function useTransactions() {
 // ── Profile & password ──
 
 /**
- * `User` plus `powiadomienia`. `PATCH /api/me` returns the flag; `GET /api/auth/me` does not, so until a
- * profile save the flag is unknown (`undefined`) and the UI assumes the database default (`true`).
+ * `GET /api/me` and the `PATCH /api/me` answer: the `User` plus `powiadomienia`. The flag lives in its own
+ * `['profile']` cache, not in the `me` cache: `me` is the session user, `profile` is the account settings.
+ * The key does not start with `'me'`, so `clearSession` (auth.ts) drops it on logout.
  */
-export type MeWithNotifications = User & { powiadomienia?: boolean }
+export type Profile = User & { powiadomienia: boolean }
+
+export const profileKey = ['profile'] as const
+
+/** `GET /api/me` → `Profile`. Errors: 401 NIEZALOGOWANY. The notification switch waits for this query. */
+export function useProfile() {
+  return useQuery({
+    queryKey: profileKey,
+    queryFn: ({ signal }) => apiFetch<Profile>('/me', { signal }),
+  })
+}
 
 /** `PATCH /api/me` body: any subset of the profile fields. */
 export type ProfileUpdate = {
@@ -90,18 +101,19 @@ export type ProfileUpdate = {
 export type PasswordChange = { obecne: string; nowe: string; nowe2: string }
 
 /**
- * `PATCH /api/me` → the updated user (+ `powiadomienia`). The answer is merged into the `me` cache so the header
- * and forms show the new data. Errors: 400 WALIDACJA (`pola`), 409 KONFLIKT (`pola.email`).
+ * `PATCH /api/me` → `Profile`. On success both caches are updated: `profile` (settings incl. the flag) and `me`
+ * (the session user, without the flag). Errors: 400 WALIDACJA (`pola`), 409 KONFLIKT (`pola.email`).
  */
 export function useUpdateProfile() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: ProfileUpdate) =>
-      apiFetch<MeWithNotifications>('/me', { method: 'PATCH', body }),
-    onSuccess: (updated) =>
-      queryClient.setQueryData<MeWithNotifications | null>(meKey, (old) =>
-        old ? { ...old, ...updated } : old,
-      ),
+    mutationFn: (body: ProfileUpdate) => apiFetch<Profile>('/me', { method: 'PATCH', body }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Profile>(profileKey, updated)
+      const { powiadomienia, ...user } = updated
+      void powiadomienia // the flag stays out of the session user
+      queryClient.setQueryData<User | null>(meKey, (old) => (old ? { ...old, ...user } : old))
+    },
   })
 }
 

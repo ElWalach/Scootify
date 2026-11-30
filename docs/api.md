@@ -443,6 +443,14 @@ negative for money out.
   "strona": 1, "liczba": 20, "razem": 12 }
 ```
 
+### `GET /api/me`
+
+The logged-in user's profile, same shape as the `PATCH /api/me` answer: the `User` object (see Auth) plus
+`"powiadomienia": true|false`. Use it to show the saved notification switch after a page load.
+
+- `200` – the profile object.
+- `401 NIEZALOGOWANY` – no valid session.
+
 ### `PATCH /api/me`
 
 Partial profile update; send any of `imieNazwisko`, `email`, `telefon`, `powiadomienia` (boolean, e-mail/push

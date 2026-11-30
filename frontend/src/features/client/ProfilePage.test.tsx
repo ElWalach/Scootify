@@ -7,8 +7,15 @@ import { catalogHandlers } from '../../test/fixtures/catalog'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
 
+/** `GET /api/me` answer: the user plus the notification flag. */
+const profileOf = (powiadomienia = true) => ({ ...userFixture('klient'), powiadomienia })
+
 beforeEach(() => {
-  server.use(...loggedInAs('klient'), ...catalogHandlers)
+  server.use(
+    ...loggedInAs('klient'),
+    ...catalogHandlers,
+    http.get('/api/me', () => HttpResponse.json(profileOf())),
+  )
 })
 
 const OLD_PASSWORD = 'stare-haslo-1234'
@@ -48,7 +55,7 @@ describe('ProfilePage', () => {
     server.use(
       http.patch('/api/me', async ({ request }) => {
         body = await request.json()
-        return HttpResponse.json({ ...userFixture('klient'), ...(body as object) })
+        return HttpResponse.json({ ...profileOf(), ...(body as object) })
       }),
     )
     await renderProfile()
@@ -65,6 +72,23 @@ describe('ProfilePage', () => {
       email: 'klient@scootify.pl',
       telefon: '+48 123 456 789',
     })
+  })
+
+  it('resets the e-mail field to the value the server saved (lower-cased)', async () => {
+    server.use(
+      http.patch('/api/me', async ({ request }) => {
+        const body = (await request.json()) as { email: string }
+        return HttpResponse.json({ ...profileOf(), email: body.email.toLowerCase() })
+      }),
+    )
+    await renderProfile()
+    const email = screen.getByLabelText('E-mail')
+    await userEvent.clear(email)
+    await userEvent.type(email, 'Anna.Nowak@Example.com')
+    await save()
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Dane zostały zapisane.')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('anna.nowak@example.com')
   })
 
   it('shows a duplicate e-mail from the API on the e-mail field', async () => {
@@ -89,7 +113,7 @@ describe('ProfilePage', () => {
     server.use(
       http.patch('/api/me', () => {
         called = true
-        return HttpResponse.json(userFixture('klient'))
+        return HttpResponse.json(profileOf())
       }),
     )
     await renderProfile()
@@ -165,16 +189,41 @@ describe('ProfilePage', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows the saved notification setting on load (off stays off)', async () => {
+    server.use(http.get('/api/me', () => HttpResponse.json(profileOf(false))))
+    await renderProfile()
+    expect(await screen.findByRole('switch', { name: 'Powiadomienia' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+  })
+
+  it('shows an error with retry instead of a switch when the setting cannot be loaded', async () => {
+    server.use(http.get('/api/me', () => apiError(500, 'BLAD_SERWERA', 'Błąd serwera.')))
+    await renderProfile()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nie udało się pobrać ustawienia powiadomień.',
+    )
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+
+    server.use(http.get('/api/me', () => HttpResponse.json(profileOf(false))))
+    await userEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+    expect(await screen.findByRole('switch', { name: 'Powiadomienia' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+  })
+
   it('toggles notifications and saves the flag', async () => {
     let body: unknown
     server.use(
       http.patch('/api/me', async ({ request }) => {
         body = await request.json()
-        return HttpResponse.json({ ...userFixture('klient'), powiadomienia: false })
+        return HttpResponse.json(profileOf(false))
       }),
     )
     await renderProfile()
-    const toggle = screen.getByRole('switch', { name: 'Powiadomienia' })
+    const toggle = await screen.findByRole('switch', { name: 'Powiadomienia' })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
 
     await userEvent.click(toggle)
@@ -185,7 +234,7 @@ describe('ProfilePage', () => {
   it('keeps the last saved notification state when saving fails', async () => {
     server.use(http.patch('/api/me', () => apiError(500, 'BLAD_SERWERA', 'Błąd serwera.')))
     await renderProfile()
-    const toggle = screen.getByRole('switch', { name: 'Powiadomienia' })
+    const toggle = await screen.findByRole('switch', { name: 'Powiadomienia' })
 
     await userEvent.click(toggle)
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -206,7 +255,7 @@ describe('ProfilePage', () => {
     )
   })
 
-  it('logs out and returns to the home page', async () => {
+  it('logs out and lands on the home page (not the login redirect)', async () => {
     let loggedOut = false
     server.use(
       http.post('/api/auth/logout', () => {
@@ -214,12 +263,14 @@ describe('ProfilePage', () => {
         return new HttpResponse(null, { status: 204 })
       }),
     )
-    await renderProfile()
+    const { router } = renderApp('/app/profil')
+    await screen.findByRole('heading', { level: 1, name: 'Profil' })
     await userEvent.click(screen.getByRole('button', { name: 'Wyloguj się' }))
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Zarządzaj flotą. Jedź dalej.' }),
     ).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
     expect(loggedOut).toBe(true)
   })
 })
