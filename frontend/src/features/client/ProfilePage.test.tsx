@@ -263,14 +263,15 @@ describe('ProfilePage', () => {
         return new HttpResponse(null, { status: 204 })
       }),
     )
-    const { router } = renderApp('/app/profil')
+    const { router, queryClient } = renderApp('/app/profil')
     await screen.findByRole('heading', { level: 1, name: 'Profil' })
     await userEvent.click(screen.getByRole('button', { name: 'Wyloguj się' }))
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Zarządzaj flotą. Jedź dalej.' }),
     ).toBeInTheDocument()
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
-    expect(loggedOut).toBe(true)
+    expect(router.state.location.pathname).toBe('/')
+    await waitFor(() => expect(loggedOut).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryData(['me'])).toBeNull())
   })
 })

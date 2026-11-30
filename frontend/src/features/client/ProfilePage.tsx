@@ -33,15 +33,11 @@ function ProfileContent({ user }: { user: User }) {
   const name = user.imieNazwisko ?? user.login
   const since = memberSince(user.utworzono)
 
-  // mutateAsync, not mutate(…, { onSettled }): clearing the session makes the route guard re-render, and a
-  // per-call callback can be dropped once this component unmounts. The hook already clears the cache on error too.
+  // Leave the guarded route first: clearing the session sets `me` to null, and RequireRole would then redirect to
+  // the login page. The logout request still runs after the screen unmounts (the hook's onSettled clears the cache).
   const onLogout = async () => {
-    try {
-      await logout.mutateAsync()
-    } catch {
-      // the local session is cleared regardless; still leave the account screen
-    }
-    navigate('/', { replace: true })
+    await navigate('/', { replace: true })
+    logout.mutate()
   }
 
   return (
