@@ -5,7 +5,11 @@ import pk.wieik.scootify.api.CurrentUser;
 import pk.wieik.scootify.api.Page;
 import pk.wieik.scootify.api.PageRequest;
 import pk.wieik.scootify.repository.ReportRepository;
+import pk.wieik.scootify.repository.ReportRepository.AdminRow;
+import pk.wieik.scootify.repository.ReportRepository.Filter;
+import pk.wieik.scootify.repository.ReportRepository.HistoryRow;
 import pk.wieik.scootify.repository.ReportRepository.NewReport;
+import pk.wieik.scootify.repository.ReportRepository.Person;
 import pk.wieik.scootify.repository.ReportRepository.ReportRow;
 import pk.wieik.scootify.repository.ReportRepository.ScooterRef;
 
@@ -24,6 +28,10 @@ import java.util.Set;
 public class ReportService {
     public static final int MAX_OPIS = 1000;
     static final Set<String> KATEGORIE = Set.of("bateria", "hamulec", "opona", "oswietlenie", "kod_qr", "inne");
+    /** The four report statuses exactly as stored in {@code zgloszenia.status}. */
+    public static final Set<String> STATUSY = Set.of("nowe", "przypisane", "w_naprawie", "rozwiazane");
+    /** Report priorities exactly as stored in {@code zgloszenia.priorytet}. */
+    public static final Set<String> PRIORYTETY = Set.of("niski", "sredni", "wysoki", "pilne");
 
     public record CreateRequest(Integer hulajnogaId, String kodQr, String kategoria, String opis, Boolean niezdatna) {}
 
@@ -31,6 +39,24 @@ public class ReportService {
 
     public record Report(int id, ScooterDto hulajnoga, String kategoria, String opis, boolean niezdatna,
                          String priorytet, String status, String zdjecie, String utworzono) {}
+
+    /** Reporter or assignee as shown to staff. */
+    public record Osoba(int id, String imieNazwisko) {}
+
+    /** Staff view of a report: names instead of ids, photo as the URL {@code /api/uploads/{name}}. */
+    public record AdminReport(int id, ScooterDto hulajnoga, String kategoria, String opis, boolean niezdatna,
+                              String priorytet, String status, Osoba zglaszajacy, Osoba przypisany, String zdjecie,
+                              String utworzono) {}
+
+    public record Zmienil(int id, String login) {}
+
+    public record HistoriaWpis(int id, String zStatusu, String naStatus, Zmienil zmienil, String notatka,
+                               String zmieniono) {}
+
+    /** {@link AdminReport} fields plus the status history ({@code historia}, oldest first). */
+    public record AdminReportDetail(int id, ScooterDto hulajnoga, String kategoria, String opis, boolean niezdatna,
+                                    String priorytet, String status, Osoba zglaszajacy, Osoba przypisany,
+                                    String zdjecie, String utworzono, List<HistoriaWpis> historia) {}
 
     /** A stored upload ready to be streamed. */
     public record Upload(Path file, String contentType) {}
@@ -146,6 +172,81 @@ public class ReportService {
         Path file = uploads.resolve(name);
         if (!Files.isRegularFile(file)) throw ApiException.nieZnaleziono("Nie znaleziono pliku.");
         return new Upload(file, UploadStore.contentType(name));
+    }
+
+    /**
+     * Staff listing ({@code GET /api/reports}), newest first. Filters are validated before the query; blank values
+     * count as absent. Administrator and serwisant only.
+     */
+    public Page<AdminReport> list(CurrentUser actor, String status, String priorytet, String hulajnoga,
+                                  String przypisany, PageRequest page) throws SQLException {
+        requireStaff(actor);
+        Map<String, String> errors = new LinkedHashMap<>();
+        String st = blankToNull(status);
+        if (st != null && !STATUSY.contains(st)) {
+            errors.put("status", "Dozwolone wartości: nowe, przypisane, w_naprawie, rozwiazane.");
+        }
+        String pr = blankToNull(priorytet);
+        if (pr != null && !PRIORYTETY.contains(pr)) {
+            errors.put("priorytet", "Dozwolone wartości: niski, sredni, wysoki, pilne.");
+        }
+        Integer scooterId = positiveId(hulajnoga, "hulajnoga", errors);
+        Integer assigneeId = positiveId(przypisany, "przypisany", errors);
+        if (!errors.isEmpty()) throw ApiException.walidacja("Nieprawidłowe parametry filtrowania.", errors);
+
+        ReportRepository.AdminRows result = repository.findAdmin(new Filter(st, pr, scooterId, assigneeId),
+                page.liczba(), page.offset());
+        return Page.of(result.rows().stream().map(ReportService::toAdmin).toList(), page, result.total());
+    }
+
+    /** Detail with the status history ({@code GET /api/reports/{id}}); administrator and serwisant only. */
+    public AdminReportDetail detail(CurrentUser actor, int id) throws SQLException {
+        requireStaff(actor);
+        AdminRow row = repository.findAdmin(id).orElseThrow(() -> ApiException.nieZnaleziono("Nie znaleziono zgłoszenia."));
+        return toDetail(row, repository.history(id));
+    }
+
+    public static AdminReportDetail toDetail(AdminRow r, List<HistoryRow> history) {
+        AdminReport base = toAdmin(r);
+        return new AdminReportDetail(base.id(), base.hulajnoga(), base.kategoria(), base.opis(), base.niezdatna(),
+                base.priorytet(), base.status(), base.zglaszajacy(), base.przypisany(), base.zdjecie(),
+                base.utworzono(), history.stream().map(ReportService::historia).toList());
+    }
+
+    static AdminReport toAdmin(AdminRow r) {
+        return new AdminReport(r.id(), new ScooterDto(r.hulajnogaId(), r.kodQr()), r.kategoria(), r.opis(),
+                r.niezdatna(), r.priorytet(), r.status(), osoba(r.zglaszajacy()), osoba(r.przypisany()),
+                r.zdjecie() == null ? null : "/api/uploads/" + r.zdjecie(), r.utworzono());
+    }
+
+    private static HistoriaWpis historia(HistoryRow h) {
+        Zmienil by = h.zmienilId() == null ? null : new Zmienil(h.zmienilId(), h.zmienilLogin());
+        return new HistoriaWpis(h.id(), h.zStatusu(), h.naStatus(), by, h.notatka(), h.zmieniono());
+    }
+
+    private static Osoba osoba(Person p) {
+        return p == null ? null : new Osoba(p.id(), p.imieNazwisko());
+    }
+
+    private static void requireStaff(CurrentUser actor) {
+        if (actor == null || !actor.isService()) throw ApiException.brakUprawnien();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    private static Integer positiveId(String raw, String field, Map<String, String> errors) {
+        String value = blankToNull(raw);
+        if (value == null) return null;
+        try {
+            int id = Integer.parseInt(value);
+            if (id >= 1) return id;
+        } catch (NumberFormatException notANumber) {
+            // reported below
+        }
+        errors.put(field, "Wartość musi być dodatnią liczbą całkowitą.");
+        return null;
     }
 
     private static ApiException photoError(String message) {

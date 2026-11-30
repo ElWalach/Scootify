@@ -1,6 +1,7 @@
 package pk.wieik.scootify.repository;
 
 import pk.wieik.scootify.db.Database;
+import pk.wieik.scootify.db.Tx;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -29,6 +30,25 @@ public class ReportRepository {
 
     public record MyReports(List<ReportRow> rows, long total) {}
 
+    /** Staff listing filters; a null field is not filtered. */
+    public record Filter(String status, String priorytet, Integer hulajnogaId, Integer przypisanyId) {}
+
+    public record Person(int id, String imieNazwisko) {}
+
+    /** A report with the names of its reporter and assignee (null when not set). */
+    public record AdminRow(int id, int hulajnogaId, String kodQr, Person zglaszajacy, String kategoria, String opis,
+                           boolean niezdatna, String priorytet, String status, Person przypisany, String zdjecie,
+                           String utworzono) {}
+
+    public record AdminRows(List<AdminRow> rows, long total) {}
+
+    /** One entry of {@code historia_statusow} for a report. */
+    public record HistoryRow(int id, String zStatusu, String naStatus, Integer zmienilId, String zmienilLogin,
+                             String notatka, String zmieniono) {}
+
+    /** Scooter status and battery, read inside a report transaction. */
+    public record ScooterSnapshot(String status, int bateria) {}
+
     private static final String SELECT = """
             SELECT z.id, z.hulajnoga_id, h.kod_qr, z.zglaszajacy_id, z.kategoria, z.opis, z.niezdatna, z.priorytet,
                    z.status, z.zdjecie, z.utworzono
@@ -49,23 +69,15 @@ public class ReportRepository {
      */
     public ReportRow create(NewReport report) throws SQLException {
         String now = LocalDateTime.now(ZONE).format(TIMESTAMP);
-        try (Connection c = Database.getConnection()) {
-            c.setAutoCommit(false);
-            try {
-                // Insert first: it takes SQLite's write lock, so the status read below can't go stale.
-                int id = insertReport(c, report, now);
-                if (report.niezdatna()) {
-                    markOutOfService(c, report, id, now);
-                    insertRepairTask(c, report, id, now);
-                }
-                ReportRow row = findById(c, id).orElseThrow(() -> new SQLException("Zgłoszenie zniknęło po zapisie."));
-                c.commit();
-                return row;
-            } catch (SQLException | RuntimeException e) {
-                c.rollback();
-                throw e;
+        return Tx.run(c -> {
+            // Insert first: it takes SQLite's write lock, so the status read below can't go stale.
+            int id = insertReport(c, report, now);
+            if (report.niezdatna()) {
+                markOutOfService(c, report, id, now);
+                insertRepairTask(c, report, id, now);
             }
-        }
+            return findById(c, id).orElseThrow(() -> new SQLException("Zgłoszenie zniknęło po zapisie."));
+        });
     }
 
     public Optional<ReportRow> findById(int id) throws SQLException {
@@ -101,30 +113,223 @@ public class ReportRepository {
 
     /** Sets the photo file name; returns the previous one (null when there was none). */
     public Optional<String> replacePhoto(int reportId, String fileName) throws SQLException {
+        return Tx.run(c -> {
+            String previous;
+            try (PreparedStatement ps = c.prepareStatement("SELECT zdjecie FROM zgloszenia WHERE id = ?")) {
+                ps.setInt(1, reportId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    previous = rs.next() ? rs.getString(1) : null;
+                }
+            }
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE zgloszenia SET zdjecie = ?, zaktualizowano = ? WHERE id = ?")) {
+                ps.setString(1, fileName);
+                ps.setString(2, LocalDateTime.now(ZONE).format(TIMESTAMP));
+                ps.setInt(3, reportId);
+                ps.executeUpdate();
+            }
+            return Optional.ofNullable(previous);
+        });
+    }
+
+    // ---- staff side: listing, detail, workflow writes ---------------------------------------------------------
+
+    private static final String ADMIN_SELECT = """
+            SELECT z.id, z.hulajnoga_id, h.kod_qr, z.zglaszajacy_id, zg.imie_nazwisko, z.kategoria, z.opis,
+                   z.niezdatna, z.priorytet, z.status, z.przypisany_id, pz.imie_nazwisko AS przypisany_imie,
+                   z.zdjecie, z.utworzono
+            FROM zgloszenia z
+            JOIN hulajnogi h ON h.id = z.hulajnoga_id
+            LEFT JOIN uzytkownicy zg ON zg.id = z.zglaszajacy_id
+            LEFT JOIN uzytkownicy pz ON pz.id = z.przypisany_id
+            """;
+
+    /** All reports matching {@code filter}, newest first. */
+    public AdminRows findAdmin(Filter filter, int limit, long offset) throws SQLException {
+        StringBuilder where = new StringBuilder(" WHERE 1 = 1");
+        List<Object> params = new ArrayList<>();
+        if (filter.status() != null) {
+            where.append(" AND z.status = ?");
+            params.add(filter.status());
+        }
+        if (filter.priorytet() != null) {
+            where.append(" AND z.priorytet = ?");
+            params.add(filter.priorytet());
+        }
+        if (filter.hulajnogaId() != null) {
+            where.append(" AND z.hulajnoga_id = ?");
+            params.add(filter.hulajnogaId());
+        }
+        if (filter.przypisanyId() != null) {
+            where.append(" AND z.przypisany_id = ?");
+            params.add(filter.przypisanyId());
+        }
         try (Connection c = Database.getConnection()) {
-            c.setAutoCommit(false);
-            try {
-                String previous;
-                try (PreparedStatement ps = c.prepareStatement("SELECT zdjecie FROM zgloszenia WHERE id = ?")) {
-                    ps.setInt(1, reportId);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        previous = rs.next() ? rs.getString(1) : null;
-                    }
+            long total;
+            try (PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM zgloszenia z" + where)) {
+                bind(ps, params);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    total = rs.getLong(1);
                 }
-                try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE zgloszenia SET zdjecie = ?, zaktualizowano = ? WHERE id = ?")) {
-                    ps.setString(1, fileName);
-                    ps.setString(2, LocalDateTime.now(ZONE).format(TIMESTAMP));
-                    ps.setInt(3, reportId);
-                    ps.executeUpdate();
+            }
+            List<Object> pageParams = new ArrayList<>(params);
+            pageParams.add(limit);
+            pageParams.add(offset);
+            List<AdminRow> rows = new ArrayList<>();
+            String sql = ADMIN_SELECT + where + " ORDER BY z.utworzono DESC, z.id DESC LIMIT ? OFFSET ?";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                bind(ps, pageParams);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) rows.add(mapAdmin(rs));
                 }
-                c.commit();
-                return Optional.ofNullable(previous);
-            } catch (SQLException | RuntimeException e) {
-                c.rollback();
-                throw e;
+            }
+            return new AdminRows(rows, total);
+        }
+    }
+
+    public Optional<AdminRow> findAdmin(int id) throws SQLException {
+        try (Connection c = Database.getConnection()) {
+            return findAdmin(c, id);
+        }
+    }
+
+    public Optional<AdminRow> findAdmin(Connection c, int id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(ADMIN_SELECT + " WHERE z.id = ?")) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapAdmin(rs)) : Optional.empty();
             }
         }
+    }
+
+    /** Status history of a report, oldest first. */
+    public List<HistoryRow> history(int reportId) throws SQLException {
+        try (Connection c = Database.getConnection()) {
+            return history(c, reportId);
+        }
+    }
+
+    public List<HistoryRow> history(Connection c, int reportId) throws SQLException {
+        String sql = """
+                SELECT hs.id, hs.z_statusu, hs.na_status, hs.zmienil_id, u.login, hs.notatka, hs.zmieniono
+                FROM historia_statusow hs
+                LEFT JOIN uzytkownicy u ON u.id = hs.zmienil_id
+                WHERE hs.encja = 'zgloszenie' AND hs.encja_id = ?
+                ORDER BY hs.zmieniono, hs.id
+                """;
+        List<HistoryRow> rows = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, reportId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    rows.add(new HistoryRow(rs.getInt("id"), rs.getString("z_statusu"), rs.getString("na_status"),
+                            (Integer) rs.getObject("zmienil_id"), rs.getString("login"), rs.getString("notatka"),
+                            rs.getString("zmieniono")));
+                }
+            }
+        }
+        return rows;
+    }
+
+    /** Moves the report from {@code from} to {@code to}; false when its status changed meanwhile. */
+    public boolean updateStatus(Connection c, int id, String from, String to, String now) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE zgloszenia SET status = ?, zaktualizowano = ? WHERE id = ? AND status = ?")) {
+            ps.setString(1, to);
+            ps.setString(2, now);
+            ps.setInt(3, id);
+            ps.setString(4, from);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    public void setAssignee(Connection c, int id, int userId, String now) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE zgloszenia SET przypisany_id = ?, zaktualizowano = ? WHERE id = ?")) {
+            ps.setInt(1, userId);
+            ps.setString(2, now);
+            ps.setInt(3, id);
+            ps.executeUpdate();
+        }
+    }
+
+    public void setPriority(Connection c, int id, String priorytet, String now) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE zgloszenia SET priorytet = ?, zaktualizowano = ? WHERE id = ?")) {
+            ps.setString(1, priorytet);
+            ps.setString(2, now);
+            ps.setInt(3, id);
+            ps.executeUpdate();
+        }
+    }
+
+    /** Unresolved reports of a scooter other than {@code exceptReportId}. */
+    public int countOtherUnresolved(Connection c, int scooterId, int exceptReportId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT COUNT(*) FROM zgloszenia WHERE hulajnoga_id = ? AND id <> ? AND status <> 'rozwiazane'")) {
+            ps.setInt(1, scooterId);
+            ps.setInt(2, exceptReportId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    public Optional<ScooterSnapshot> scooterSnapshot(Connection c, int scooterId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT status, bateria FROM hulajnogi WHERE id = ?")) {
+            ps.setInt(1, scooterId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(new ScooterSnapshot(rs.getString(1), rs.getInt(2))) : Optional.empty();
+            }
+        }
+    }
+
+    /** Conditional on {@code from}; false when the scooter changed meanwhile. */
+    public boolean setScooterStatus(Connection c, int scooterId, String from, String to, String now)
+            throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE hulajnogi SET status = ?, aktualizacja = ? WHERE id = ? AND status = ?")) {
+            ps.setString(1, to);
+            ps.setString(2, now);
+            ps.setInt(3, scooterId);
+            ps.setString(4, from);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** One {@code historia_statusow} row; {@code encja} is 'zgloszenie' or 'hulajnoga'. */
+    public void insertHistory(Connection c, String encja, int encjaId, String from, String to, int userId,
+                              String note, String now) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("""
+                INSERT INTO historia_statusow (encja, encja_id, z_statusu, na_status, zmienil_id, notatka, zmieniono)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """)) {
+            ps.setString(1, encja);
+            ps.setInt(2, encjaId);
+            ps.setString(3, from);
+            ps.setString(4, to);
+            ps.setInt(5, userId);
+            ps.setString(6, note);
+            ps.setString(7, now);
+            ps.executeUpdate();
+        }
+    }
+
+    private static AdminRow mapAdmin(ResultSet rs) throws SQLException {
+        int reporterId = rs.getInt("zglaszajacy_id");
+        Person reporter = rs.wasNull() ? null : new Person(reporterId, rs.getString("imie_nazwisko"));
+        int assigneeId = rs.getInt("przypisany_id");
+        Person assignee = rs.wasNull() ? null : new Person(assigneeId, rs.getString("przypisany_imie"));
+        return new AdminRow(rs.getInt("id"), rs.getInt("hulajnoga_id"), rs.getString("kod_qr"), reporter,
+                rs.getString("kategoria"), rs.getString("opis"), rs.getInt("niezdatna") == 1,
+                rs.getString("priorytet"), rs.getString("status"), assignee, rs.getString("zdjecie"),
+                rs.getString("utworzono"));
+    }
+
+    private static void bind(PreparedStatement ps, List<Object> params) throws SQLException {
+        for (int i = 0; i < params.size(); i++) ps.setObject(i + 1, params.get(i));
     }
 
     /** True when {@code userId} filed a report that references the uploaded file {@code fileName}. */
