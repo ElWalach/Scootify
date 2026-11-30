@@ -3,6 +3,32 @@ export type { Priority, ReportStatus, ScooterStatus } from '../components/ui'
 
 export type Rola = 'klient' | 'serwisant' | 'administrator'
 
+// ── Auth (docs/api.md: "Auth") ──
+/** `User` returned by login/register/me. Stage-1 accounts have `null` profile fields. */
+export type User = {
+  id: number
+  login: string
+  imieNazwisko: string | null
+  email: string | null
+  telefon: string | null
+  rola: Rola
+  saldo: number
+  zablokowany: boolean
+  utworzono: string | null
+}
+
+export type LoginRequest = { login: string; haslo: string; zapamietaj: boolean }
+
+export type RegisterRequest = {
+  imieNazwisko: string
+  email: string
+  telefon: string
+  haslo: string
+  haslo2: string
+  akceptacjaRegulaminu: boolean
+  zgodaMarketing: boolean
+}
+
 /** Paged list response: `{ elementy, strona, liczba, razem }`. */
 export type Page<T> = {
   elementy: T[]
