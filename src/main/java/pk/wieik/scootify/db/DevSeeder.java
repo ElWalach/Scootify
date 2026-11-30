@@ -57,6 +57,7 @@ public final class DevSeeder {
     private final LocalDateTime now;
     private final Random rnd = new Random(13);
     private final Set<String> usedSerials = new HashSet<>();
+    private final Set<Long> created = new HashSet<>();
 
     private DevSeeder(Connection c, LocalDateTime now) {
         this.c = c;
@@ -99,9 +100,9 @@ public final class DevSeeder {
 
     private void run() throws SQLException {
         user("admin", "admin@scootify.pl", "Anna Nowak", "+48 600 100 001", 2, 0, false);
-        long serwis = user("serwis", "serwis@scootify.pl", "Piotr Wiśniewski", "+48 600 100 002", 1, 0, false);
-        long jan = user("JanKowalski", "jan.kowalski@example.com", "Jan Kowalski", "+48 600 100 003", 0, 50.00, false);
-        long anna = user("AnnaNowak", "anna.nowakowska@example.com", "Anna Nowakowska", "+48 600 100 004", 0, 12.50, false);
+        Long serwis = user("serwis", "serwis@scootify.pl", "Piotr Wiśniewski", "+48 600 100 002", 1, 0, false);
+        Long jan = user("JanKowalski", "jan.kowalski@example.com", "Jan Kowalski", "+48 600 100 003", 0, 50.00, false);
+        Long anna = user("AnnaNowak", "anna.nowakowska@example.com", "Anna Nowakowska", "+48 600 100 004", 0, 12.50, false);
         user("zablokowany", "zablokowany@example.com", "Marek Zieliński", "+48 600 100 005", 0, 0, true);
 
         long[] models = {
@@ -116,20 +117,30 @@ public final class DevSeeder {
 
         pricing();
         long[] scooters = scooters(models, parking, area);
-        rides(new long[] {jan, anna}, new double[] {50.00, 12.50}, scooters);
+        rides(new Long[] {jan, anna}, new double[] {50.00, 12.50}, scooters);
         reportsAndTasks(serwis, jan, anna, station, parking[0]);
     }
 
     // ---- accounts, models, zones ------------------------------------------------------------------------------
 
-    private long user(String login, String email, String name, String phone, int role, double saldo, boolean blocked)
+    /**
+     * Creates the account and returns its id. A pre-existing account (e.g. from the ADMIN_LOGIN bootstrap) is never
+     * touched: it is reused (id returned) only if it has the same login and role, otherwise the account is skipped
+     * (null) – also when the e-mail is taken by someone else – and dependent rows are left out.
+     */
+    private Long user(String login, String email, String name, String phone, int role, double saldo, boolean blocked)
             throws SQLException {
-        Long existing = idOf("SELECT id FROM uzytkownicy WHERE login = ?", login);
-        if (existing != null) return existing; // e.g. created by the ADMIN_LOGIN bootstrap
-        return insert("INSERT INTO uzytkownicy (login, haslo, uprawnienia, saldo, zablokowany, imie_nazwisko, email, "
+        List<Long> byLogin = ids("SELECT id FROM uzytkownicy WHERE login = ? AND uprawnienia = ?", login, role);
+        if (!byLogin.isEmpty()) return byLogin.get(0);
+        if (idOf("SELECT id FROM uzytkownicy WHERE login = ? OR email = ? COLLATE NOCASE", login, email) != null) {
+            return null;
+        }
+        long id = insert("INSERT INTO uzytkownicy (login, haslo, uprawnienia, saldo, zablokowany, imie_nazwisko, email, "
                         + "telefon, utworzono) VALUES (?,?,?,?,?,?,?,?,?)",
                 login, PasswordUtil.hashPassword(PASSWORD), role, saldo, blocked ? 1 : 0, name, email, phone,
                 iso(now.minusDays(90)));
+        created.add(id);
+        return id;
     }
 
     private long model(String producer, String name, int speed, int range) throws SQLException {
@@ -256,12 +267,23 @@ public final class DevSeeder {
     // ---- rides and wallet -------------------------------------------------------------------------------------
 
     /** 40 finished rides in the last 60 days + top-ups; an opening top-up makes sum(transakcje) equal the saldo. */
-    private void rides(long[] users, double[] saldo, long[] scooters) throws SQLException {
+    private void rides(Long[] all, double[] allSaldo, long[] scooters) throws SQLException {
+        int[][] allExtra = {{20, 50}, {20}};
+        List<Integer> present = new ArrayList<>();
+        for (int i = 0; i < all.length; i++) if (all[i] != null) present.add(i);
+        if (present.isEmpty()) return;
+        long[] users = new long[present.size()];
+        double[] saldo = new double[users.length];
+        int[][] extraTopups = new int[users.length][];
+        for (int i = 0; i < users.length; i++) {
+            users[i] = all[present.get(i)];
+            saldo[i] = allSaldo[present.get(i)];
+            extraTopups[i] = allExtra[present.get(i)];
+        }
         double[] spent = new double[users.length];
         double[] topups = new double[users.length];
-        int[][] extraTopups = {{20, 50}, {20}};
         for (int r = 0; r < RIDES; r++) {
-            int u = r % 5 < 3 ? 0 : 1; // Jan rides a bit more than Anna
+            int u = Math.min(r % 5 < 3 ? 0 : 1, users.length - 1); // Jan rides a bit more than Anna
             int minutes = 5 + rnd.nextInt(36);
             LocalDateTime start = now.minusDays(1 + rnd.nextInt(60)).withHour(7 + rnd.nextInt(14)).withMinute(rnd.nextInt(60))
                     .withSecond(0);
@@ -278,6 +300,7 @@ public final class DevSeeder {
             spent[u] += cost;
         }
         for (int u = 0; u < users.length; u++) {
+            if (!created.contains(users[u])) continue; // an existing client keeps their own wallet history
             for (int amount : extraTopups[u]) {
                 transaction(users[u], "doladowanie", amount, null, "Doładowanie portfela",
                         now.minusDays(1 + rnd.nextInt(55)));
@@ -297,7 +320,7 @@ public final class DevSeeder {
 
     // ---- fault reports and service tasks ----------------------------------------------------------------------
 
-    private void reportsAndTasks(long serwis, long jan, long anna, long station,
+    private void reportsAndTasks(Long serwis, Long jan, Long anna, long station,
                                  long rynek) throws SQLException {
         List<Long> serviced = scootersWith("w_serwisie");
         List<Long> lowBattery = scootersWith("do_naladowania");
@@ -331,7 +354,7 @@ public final class DevSeeder {
                 + "VALUES ('zadanie', ?, 'w_toku', 'wykonane', ?, 'Przegląd zakończony', ?)", done, serwis, iso(now.minusDays(6)));
     }
 
-    private long report(long scooter, long reporter, String category, String description, boolean unusable,
+    private long report(long scooter, Long reporter, String category, String description, boolean unusable,
                         String priority, String status, Long assignee, int daysAgo) throws SQLException {
         LocalDateTime created = now.minusDays(daysAgo).minusHours(2);
         long id = insert("INSERT INTO zgloszenia (hulajnoga_id, zglaszajacy_id, kategoria, opis, niezdatna, priorytet, "

@@ -16,10 +16,6 @@ public class AppListener implements ServletContextListener {
             event.getServletContext().log("SQLite: " + Database.getDatabaseFile());
             System.out.println("SQLite: " + Database.getDatabaseFile());
 
-            if (DevSeeder.runIfEnabled()) {
-                event.getServletContext().log("Wczytano dane deweloperskie (SCOOTIFY_SEED)");
-            }
-
             String login = System.getenv("ADMIN_LOGIN");
             String password = System.getenv("ADMIN_PASSWORD");
             if ((login == null) != (password == null)) {
@@ -28,6 +24,11 @@ public class AppListener implements ServletContextListener {
             if (login != null && new UserRepository().countUsers() == 0) {
                 new UserRepository().createUser(login, password, 2);
                 event.getServletContext().log("Utworzono pierwsze konto administratora");
+            }
+
+            // After the admin bootstrap, so an ADMIN_LOGIN account is never replaced or duplicated by the seed.
+            if (DevSeeder.runIfEnabled()) {
+                event.getServletContext().log("Wczytano dane deweloperskie (SCOOTIFY_SEED)");
             }
         } catch (Exception e) {
             throw new IllegalStateException("Nie można zainicjalizować bazy SQLite", e);
