@@ -9,7 +9,6 @@ vi.mock('react-leaflet', () => import('./test/mockReactLeaflet'))
 
 const SCREENS: [path: string, heading: string][] = [
   ['/cennik', 'Cennik'],
-  ['/mapa', 'Mapa poglądowa'],
   ['/pomoc', 'Pomoc'],
   ['/logowanie', 'Logowanie'],
   ['/rejestracja', 'Rejestracja'],
@@ -100,7 +99,7 @@ describe('PublicLayout', () => {
     const footer = screen.getByRole('contentinfo')
     expect(within(footer).getByText('kontakt@scootify.pl')).toBeInTheDocument()
     await userEvent.click(within(footer).getByRole('link', { name: 'Mapa' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'Mapa poglądowa' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Mapa hulajnóg' })).toBeInTheDocument()
   })
 
   it('toggles the mobile menu and closes it after navigating', async () => {
@@ -118,7 +117,7 @@ describe('PublicLayout', () => {
 
     await userEvent.click(within(menu).getByRole('link', { name: 'Mapa' }))
     expect(screen.queryByRole('navigation', { name: 'Menu mobilne' })).toBeNull()
-    expect(screen.getByRole('heading', { level: 1, name: 'Mapa poglądowa' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Mapa hulajnóg' })).toBeInTheDocument()
   })
 })
 

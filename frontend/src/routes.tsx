@@ -8,6 +8,7 @@ import { AdminLayout } from './layouts/AdminLayout'
 import { ClientLayout } from './layouts/ClientLayout'
 import { PublicLayout } from './layouts/PublicLayout'
 import { ServiceLayout } from './layouts/ServiceLayout'
+import { GuestMapPage } from './features/guest/GuestMapPage'
 import { HomePage } from './features/guest/HomePage'
 import { NotFound } from './pages/NotFound'
 
@@ -21,7 +22,7 @@ type Screen = readonly [path: string, title: string, element?: ReactNode]
 const PUBLIC: Screen[] = [
   ['', 'Strona główna', <HomePage />],
   ['cennik', 'Cennik'],
-  ['mapa', 'Mapa poglądowa'],
+  ['mapa', 'Mapa poglądowa', <GuestMapPage />],
   ['pomoc', 'Pomoc'],
   ['logowanie', 'Logowanie'],
   ['rejestracja', 'Rejestracja'],
