@@ -1,5 +1,7 @@
 # 🛴 Scootify – Electric Scooter Fleet Management System
 
+[![CI](https://github.com/ElWalach/Scootify/actions/workflows/ci.yml/badge.svg)](https://github.com/ElWalach/Scootify/actions/workflows/ci.yml)
+
 **Scootify** is a web application designed to manage an electric scooter fleet, handle rentals, and coordinate maintenance operations. The system provides dedicated functionality for customers, administrators, and field operators, covering the entire vehicle lifecycle — from rental and monitoring to repair and relocation.
 
 ## 🎯 Project Goal
