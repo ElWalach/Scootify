@@ -37,3 +37,33 @@ npm run typecheck
 npm test -- --run
 npm run build
 ```
+
+## Testing with MSW
+
+API calls in tests are intercepted by [MSW](https://mswjs.io) (`src/test/server.ts`, started in `src/test/setup.ts`).
+Handlers reset after every test and any request without a handler fails the test (`onUnhandledFrame: 'error'`).
+Handlers must follow `docs/api.md` exactly (paths under `/api`, Polish field names, error envelope).
+
+Add a handler for one test with `server.use(...)`:
+
+```ts
+import { http, HttpResponse } from 'msw'
+import { server } from '../test/server'
+
+server.use(
+  http.get('/api/scooters', () =>
+    HttpResponse.json({ elementy: [], strona: 1, liczba: 20, razem: 0 }),
+  ),
+  // error case – same envelope as the backend
+  http.post('/api/auth/login', () =>
+    HttpResponse.json(
+      { blad: { kod: 'NIEZALOGOWANY', komunikat: 'Nieprawidłowy login lub hasło.', pola: {} } },
+      { status: 401 },
+    ),
+  ),
+)
+```
+
+Handlers reused by many tests go into `src/test/handlers.ts` (the default list, empty for now).
+Render with `renderWithProviders(<Page />, { route: '/app/portfel' })` (fresh QueryClient without retries + memory
+router) or `renderApp('/app/portfel')` to render the real route tree including layouts.
