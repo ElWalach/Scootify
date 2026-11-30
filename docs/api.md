@@ -553,9 +553,69 @@ _Not implemented yet._
 
 ## Admin – dashboard & rentals
 
-<!-- Filled by #31. Replace this comment with the section; keep other sections untouched. -->
+All endpoints below require the `administrator` role (`401 NIEZALOGOWANY` when logged out, `403 BRAK_UPRAWNIEN` for
+other roles). Times are `yyyy-MM-dd'T'HH:mm:ss` (Europe/Warsaw), money is PLN rounded to 2 dp.
 
-_Not implemented yet._
+### `GET /api/admin/dashboard`
+
+- `200` – `{ kpi, rozkladStatusow, biezaceZgloszenia }`:
+  - `kpi.wUzyciu | dostepne | wSerwisie | doNaladowania | zarezerwowane` – scooter counts per status.
+  - `kpi.przychodDzis | przychodWczoraj` – sum of the **absolute** `kwota` of `transakcje` of type `przejazd`, `kara`
+    and `pakiet` created on that calendar day (top-ups are not revenue).
+  - `kpi.noweZgloszeniaDzis` – fault reports created today. `kpi.krytyczneBaterie` – scooters with battery < 10 %.
+  - `rozkladStatusow` – always all five statuses, in the order `dostepna, zarezerwowana, w_uzyciu, do_naladowania,
+    w_serwisie`.
+  - `biezaceZgloszenia` – top 5 unresolved reports (`status ≠ rozwiazane`): `pilne` → `wysoki` → `sredni` → `niski`,
+    oldest first within a priority.
+
+```json
+{ "kpi": { "wUzyciu": 12, "dostepne": 40, "wSerwisie": 3, "doNaladowania": 5, "zarezerwowane": 2,
+           "przychodDzis": 412.5, "przychodWczoraj": 380.0, "noweZgloszeniaDzis": 2, "krytyczneBaterie": 4 },
+  "rozkladStatusow": [ { "status": "dostepna", "liczba": 40 }, { "status": "zarezerwowana", "liczba": 2 },
+                       { "status": "w_uzyciu", "liczba": 12 }, { "status": "do_naladowania", "liczba": 5 },
+                       { "status": "w_serwisie", "liczba": 3 } ],
+  "biezaceZgloszenia": [ { "id": 7, "hulajnoga": { "id": 2, "kodQr": "SC-002" }, "kategoria": "hamulec",
+                          "priorytet": "pilne", "utworzono": "2026-05-04T12:30:00" } ] }
+```
+
+### `GET /api/admin/rentals`
+
+Paged list of rides (all users). Query params (all optional):
+
+| param | meaning |
+|---|---|
+| `status` | `aktywny`, `zakonczony`, `nieoplacony` or `anulowany` (exact ride status) |
+| `q` | case-insensitive substring of the client's name or e-mail, or of the scooter's `kodQr` (≤ 100 chars; `%`/`_` are literal) |
+| `od`, `do` | `YYYY-MM-DD`, inclusive range on the ride's start; `od` must not be after `do` |
+| `sort` | `rozpoczecie` (default `-rozpoczecie`), `koszt`, `czas`; prefix `-` = descending; ties → newest first |
+| `strona`, `liczba` | standard pagination |
+
+- `200` – `Page<Rental>`. `numer` is `W-` + the ride id zero-padded to 6 digits. `czasSek` is the ride length (still
+  running rides: up to now; cancelled rides without an end: `0`). `koszt` = fare + extra fees. `klient.imieNazwisko`
+  falls back to the login for accounts without a name; `klient.email` may be `null`.
+- `400 WALIDACJA` – invalid `status`/`sort`/`od`/`do`/`q` or pagination (details in `pola`).
+
+```json
+{ "elementy": [ { "id": 123, "numer": "W-000123",
+                  "klient": { "id": 9, "imieNazwisko": "Anna Nowak", "email": "anna@example.com" },
+                  "hulajnoga": { "id": 2, "kodQr": "SC-002" }, "rozpoczecie": "2026-05-04T09:00:00",
+                  "czasSek": 1800, "koszt": 17.5, "status": "nieoplacony" } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+### `GET /api/admin/rentals.csv`
+
+Same filters as above (`status`, `q`, `od`, `do`, `sort`); `strona`/`liczba` are ignored – at most **10 000** rows are
+exported. Response: `text/csv; charset=UTF-8` with a UTF-8 BOM, `Content-Disposition: attachment;
+filename="wypozyczenia-YYYY-MM-DD.csv"` (today's date). Format for Excel PL: `;` separator, CRLF line ends,
+RFC-4180 quoting (fields containing `;`, `"` or a line break are quoted, `"` doubled), costs with a decimal comma.
+Formula-injection guard: any text value starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`.
+Invalid filters return the usual JSON `400 WALIDACJA`.
+
+```text
+Numer;Klient;E-mail;Hulajnoga;Rozpoczęcie;Czas (s);Koszt (PLN);Status
+W-000123;Anna Nowak;anna@example.com;SC-002;2026-05-04T09:00:00;1800;17,50;nieoplacony
+```
 
 ## Admin – users
 
