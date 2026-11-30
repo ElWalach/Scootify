@@ -626,9 +626,130 @@ The scooter of the caller's most recent ride (cancelled rides are ignored) – a
 
 ## Admin – fleet
 
-<!-- Filled by #30. Replace this comment with the section; keep other sections untouched. -->
+All endpoints require the `administrator` role (`401` anonymous, `403` other roles). Non-GET calls need the CSRF
+header and `Content-Type: application/json`.
 
-_Not implemented yet._
+### `GET /api/admin/scooters`
+
+The catalog for the admin panel: **all** statuses (reservations of any user included, an expired reservation is shown
+as `dostepna`), with extra columns. Accepts every filter of [`GET /api/scooters`](#get-apiscooters) (`status`,
+`bateriaOd`, `bateriaDo`, `strefa`, `model`, `lat`/`lng`/`promien`, bounding box, `sort`, `strona`, `liczba`) with one
+difference: **`q`** is a case-insensitive *substring* of `kodQr` **or** `numerSeryjny` (max 50 chars, `%`/`_` literal).
+
+Item = catalog `Scooter` + `numerSeryjny`, `dataZakupu` (`yyyy-MM-dd`), `online`, `ostatniPrzejazd` (start of the
+latest non-cancelled ride, ISO time, or `null`), `otwarteZgloszenia` (fault reports not yet `rozwiazane`).
+
+```json
+{ "elementy": [ { "id": 7, "kodQr": "SC-0007", "status": "w_serwisie", "bateria": 12,
+    "szerokosc": 52.2297, "dlugosc": 21.0122, "zasiegKm": 3.6,
+    "model": { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4", "maxPredkosc": 25 },
+    "strefa": { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" },
+    "numerSeryjny": "XM-2024-0007", "dataZakupu": "2024-05-01", "online": true,
+    "ostatniPrzejazd": "2025-03-04T10:00:00", "otwarteZgloszenia": 1, "odleglosc": null } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+- `400 WALIDACJA` – invalid filter (`pola` lists the parameters).
+
+### `GET /api/admin/scooters/{id}`
+
+One scooter in the shape above. `404` for an unknown id.
+
+### `POST /api/admin/scooters`
+
+Request:
+
+```json
+{ "kodQr": "SC-0042", "modelId": 1, "numerSeryjny": "XM-2024-0042", "dataZakupu": "2024-05-01",
+  "strefaId": 1, "bateria": 80, "szerokosc": 52.2297, "dlugosc": 21.0122, "status": "dostepna" }
+```
+
+| Field | Rules |
+|---|---|
+| `kodQr` | optional; letters, digits, `-`, `_`, ≤ 32 chars. Omitted → next `SC-NNNN` (highest numeric suffix of existing `SC-<digits>` codes + 1, 4 digits, generated inside the insert transaction) |
+| `modelId`, `strefaId` | required, must exist |
+| `numerSeryjny` | required, ≤ 64 chars |
+| `dataZakupu` | required, `yyyy-MM-dd`, not in the future |
+| `bateria` | required, 0–100 |
+| `szerokosc`, `dlugosc` | required, −90..90 / −180..180 |
+| `status` | optional, default `dostepna`; only `dostepna`, `do_naladowania`, `w_serwisie` (`w_uzyciu` and `zarezerwowana` need a user/ride) |
+
+- `201` – the created scooter; a `historia_statusow` row (`null → status`, note "Dodanie hulajnogi") is written.
+- `400 WALIDACJA` – `pola` names every invalid field (unknown `modelId`/`strefaId` included).
+- `409 KONFLIKT` – code or serial already used (code compared case-insensitively); `pola` has `kodQr` and/or
+  `numerSeryjny`.
+
+### `PUT /api/admin/scooters/{id}`
+
+Full update, same body and validation as `POST`, except that an omitted `kodQr` keeps the current code. The status is
+**not** changed here: a `status` that differs from the current one → `400` (`pola.status`); use the endpoint below.
+`200` – updated scooter; `400`, `404`, `409` as above (a scooter's own code/serial never clash with itself).
+
+### `DELETE /api/admin/scooters/{id}`
+
+- `204` – deleted (its status history goes with it).
+- `404` – unknown id.
+- `409 KONFLIKT` – the scooter is `w_uzyciu` or has an active ride; **or** it has any historical rides
+  (*"Hulajnoga ma historię przejazdów – zmień status na W serwisie zamiast usuwać."*, rides are `RESTRICT` by FK);
+  **or** fault reports / service tasks still reference it. Nothing is deleted in these cases.
+
+### `PATCH /api/admin/scooters/{id}/status`
+
+Request `{ "status": "w_serwisie", "notatka": "Wymiana hamulca" }` (`notatka` optional, ≤ 500 chars). Allowed
+changes (`service/StatusTransitions`, reused by the service endpoints):
+
+| From | To |
+|---|---|
+| `dostepna` | `zarezerwowana`, `w_uzyciu`, `do_naladowania`, `w_serwisie` |
+| `w_uzyciu` | `dostepna`, `do_naladowania` |
+| `do_naladowania` | `dostepna`, `w_serwisie` |
+| `w_serwisie` | `dostepna`, `do_naladowania` |
+| `zarezerwowana` | `dostepna`, `w_uzyciu` |
+
+An expired reservation counts as `dostepna`. On top of the table, an **administrator** cannot set by hand
+`w_uzyciu` (only starting a ride does) or `zarezerwowana` (needs a client), and cannot move a scooter that has an
+active ride. Leaving `zarezerwowana` clears the reservation.
+
+- `200` – the updated scooter; a `historia_statusow` row (`encja = 'hulajnoga'`, `zmienil_id` = the admin, `notatka`) is written
+  in the same transaction.
+- `400 WALIDACJA` – missing/unknown `status`, `notatka` too long.
+- `404` – unknown id.
+- `409 KONFLIKT` – same status, transition not allowed, manual `w_uzyciu`/`zarezerwowana`, active ride, or the status
+  changed concurrently.
+
+### `GET /api/admin/scooters/{id}/history`
+
+Status history, newest first (`zmieniono` desc), paged (`strona`, `liczba`). `404` for an unknown id.
+
+```json
+{ "elementy": [ { "id": 31, "zStatusu": "dostepna", "naStatus": "w_serwisie",
+    "zmienil": { "id": 1, "login": "admin" }, "notatka": "Wymiana hamulca", "zmieniono": "2025-03-04T10:00:00" } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+`zStatusu` is `null` for the creation entry; `zmienil` is `null` when the author is unknown.
+
+### `GET /api/admin/models`, `GET /api/admin/zones`
+
+Lookups for the scooter form; plain arrays.
+
+```json
+[ { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4", "maxPredkosc": 25, "zasiegKm": 30 } ]
+```
+
+Models are ordered by manufacturer and name.
+
+```json
+[ { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" } ]
+```
+
+Zones are ordered by name (polygons: `GET /api/zones`). Zone management is documented under *Admin – pricing & zones*.
+
+```bash
+curl -b cookies.txt 'http://localhost:8080/scootify/api/admin/scooters?q=XM-2024&status=dostepna'
+curl -b cookies.txt -X PATCH -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"status":"w_serwisie","notatka":"Wymiana hamulca"}' http://localhost:8080/scootify/api/admin/scooters/7/status
+```
 
 ## Admin – dashboard & rentals
 
