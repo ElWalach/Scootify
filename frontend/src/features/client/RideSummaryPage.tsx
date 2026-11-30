@@ -59,6 +59,21 @@ export default function RideSummaryPage() {
         </p>
       )}
 
+      {przejazd.status === 'nieoplacony' && (
+        <div
+          role="status"
+          className="rounded-card bg-danger-bg text-danger-fg text-body-ui flex flex-col items-start gap-3 p-4"
+        >
+          <p>
+            Saldo jest za niskie, dlatego przejazd został zapisany jako nieopłacony. Doładuj
+            portfel, aby go uregulować.
+          </p>
+          <Button as={Link} to="/app/portfel" variant="outline" size="sm">
+            Doładuj portfel
+          </Button>
+        </div>
+      )}
+
       <dl className="flex flex-col gap-3">
         {rows.map((row) => (
           <div key={row.key} className="flex items-start justify-between gap-4">

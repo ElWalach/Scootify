@@ -2,7 +2,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/reac
 import type { QueryClient } from '@tanstack/react-query'
 import { meKey } from './auth'
 import { accountKeys } from './account'
-import { apiFetch } from './client'
+import { ApiError, apiFetch } from './client'
 import { rideHistoryKeys } from './rideHistory'
 import type { Scooter } from './types'
 
@@ -19,8 +19,8 @@ export type Ride = {
   czasSek: number
   dystansKm: number
   koszt: number
-  /** Live cost of a running ride (`GET /api/rides/active`). */
-  kosztBiezacy?: number
+  /** Live cost of a running ride (`GET /api/rides/active`); `null` in the `rent` response. */
+  kosztBiezacy?: number | null | undefined
   oplataDodatkowa: number
   start: { szerokosc: number; dlugosc: number }
   koniec: { szerokosc: number; dlugosc: number } | null
@@ -94,31 +94,44 @@ export function useCancelReservation() {
 }
 
 /**
+ * A `GET /api/rides/active` that is already in flight would overwrite the answer of a mutation that starts now
+ * (rent, pause, resume, end), so it is cancelled first.
+ */
+function cancelActiveRideQueries(queryClient: QueryClient) {
+  return queryClient.cancelQueries({ queryKey: ridesKeys.active })
+}
+
+/**
  * `POST /api/scooters/{id}/rent` → `201` `Ride`. Errors: 409 `AKTYWNY_PRZEJAZD`, `NIEDOSTEPNA`, `BRAK_SRODKOW`
- * (`komunikat` names the amount). Sets the active ride in the cache right away.
+ * (`komunikat` names the amount). Sets the active ride in the cache right away. On `AKTYWNY_PRZEJAZD` the active
+ * ride is refetched, so the caller is sent to the ride that is already running.
  */
 export function useRentScooter() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (scooterId: number) =>
       apiFetch<Ride>(`/scooters/${scooterId}/rent`, { method: 'POST' }),
+    onMutate: () => cancelActiveRideQueries(queryClient),
     onSuccess: (ride) => {
       queryClient.setQueryData(ridesKeys.active, ride)
-      return queryClient.invalidateQueries({ queryKey: ['scooters'] })
+      void queryClient.invalidateQueries({ queryKey: ['scooters'] })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.kod === 'AKTYWNY_PRZEJAZD') {
+        void queryClient.invalidateQueries({ queryKey: ridesKeys.active })
+      }
     },
   })
 }
 
-/** After a ride ends: the ride itself, the balance (`me`, wallet, ledger), history and the fleet are stale. */
+/** After a ride ends: the balance (`me`, wallet, ledger), history and the fleet are stale. */
 function invalidateAfterEnd(queryClient: QueryClient) {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: ridesKeys.active }),
-    queryClient.invalidateQueries({ queryKey: meKey }),
-    queryClient.invalidateQueries({ queryKey: accountKeys.wallet }),
-    queryClient.invalidateQueries({ queryKey: accountKeys.transactions }),
-    queryClient.invalidateQueries({ queryKey: rideHistoryKeys.all }),
-    queryClient.invalidateQueries({ queryKey: ['scooters'] }),
-  ])
+  void queryClient.invalidateQueries({ queryKey: ridesKeys.active })
+  void queryClient.invalidateQueries({ queryKey: meKey })
+  void queryClient.invalidateQueries({ queryKey: accountKeys.wallet })
+  void queryClient.invalidateQueries({ queryKey: accountKeys.transactions })
+  void queryClient.invalidateQueries({ queryKey: rideHistoryKeys.all })
+  void queryClient.invalidateQueries({ queryKey: ['scooters'] })
 }
 
 function useRideAction(action: 'pause' | 'resume') {
@@ -126,6 +139,7 @@ function useRideAction(action: 'pause' | 'resume') {
   return useMutation({
     mutationFn: (rideId: number) =>
       apiFetch<Ride>(`/rides/${rideId}/${action}`, { method: 'POST' }),
+    onMutate: () => cancelActiveRideQueries(queryClient),
     onSuccess: (ride) => {
       queryClient.setQueryData(ridesKeys.active, ride)
     },
@@ -144,7 +158,8 @@ export function useResumeRide() {
 
 /**
  * `POST /api/rides/{id}/end` (no body: the server simulates the end point). Stores the summary in the query cache
- * under `ridesKeys.summary` and invalidates everything the settlement changed.
+ * under `ridesKeys.summary` and invalidates everything the settlement changed. The active ride is not cleared
+ * here: the page leaves for the summary, so an empty "no ride" state must not flash in between.
  * Errors: 409 `KONFLIKT` (already finished).
  */
 export function useEndRide() {
@@ -152,10 +167,10 @@ export function useEndRide() {
   return useMutation({
     mutationFn: (rideId: number) =>
       apiFetch<RideSummary>(`/rides/${rideId}/end`, { method: 'POST' }),
+    onMutate: () => cancelActiveRideQueries(queryClient),
     onSuccess: (summary) => {
       queryClient.setQueryData(ridesKeys.summary(summary.przejazd.id), summary)
-      queryClient.setQueryData(ridesKeys.active, null)
-      return invalidateAfterEnd(queryClient)
+      invalidateAfterEnd(queryClient)
     },
   })
 }

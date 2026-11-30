@@ -60,7 +60,9 @@ describe('settlementRows', () => {
   it('subtracts package minutes and shows the discount', () => {
     const rows = settlementRows({ ...base, zPakietu: 5, rabat: 0.5 })
     expect(rows.find((r) => r.key === 'jazda')?.value).toMatch(/^1,50\szł$/)
-    expect(rows.find((r) => r.key === 'jazda')?.hint).toBe('3 z 8 min płatnych, reszta z pakietu')
+    expect(rows.find((r) => r.key === 'jazda')?.hint).toBe(
+      '3 z 8 min płatnych, reszta z pakietu lub abonamentu',
+    )
     expect(rows.find((r) => r.key === 'rabat')?.value).toMatch(/^−0,50\szł$/)
   })
 })

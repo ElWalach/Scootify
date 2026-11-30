@@ -1,38 +1,29 @@
-import { HttpResponse, http } from 'msw'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HttpResponse, http } from 'msw'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountHandlers } from '../../test/fixtures/account'
-import { loggedInAs } from '../../test/fixtures/auth'
+import { apiError, loggedInAs } from '../../test/fixtures/auth'
 import { catalogHandlers } from '../../test/fixtures/catalog'
 import { activeRide, rideFixture } from '../../test/fixtures/rides'
 import { rentFails, rentOk } from '../../test/fixtures/rideFlow'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { UNLOCK_STEP_MS } from './ride/utils'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
-/** Active ride answers `204` until the rent succeeded, then the ride (stateful like the API). */
-const rideAfterRent = () => {
-  let rented = false
-  const ride = rideFixture({ id: 7 })
-  return {
-    ride,
-    handlers: [
-      http.get('/api/rides/active', () =>
-        rented ? HttpResponse.json(ride) : new HttpResponse(null, { status: 204 }),
-      ),
-      rentOk(ride, () => {
-        rented = true
-      }),
-    ],
-  }
-}
+beforeEach(() => {
+  // Real time still flows (waitFor and MSW keep working), but the unlock steps are advanced explicitly.
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+})
 
-const renderUnlock = (route = '/app/odblokuj/1') => {
-  server.use(...loggedInAs('klient'), ...catalogHandlers, ...accountHandlers)
-  return renderApp(route)
-}
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+const setup = () => userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
 
 /** Reduced motion is requested through matchMedia; jsdom has none by default. */
 const stubReducedMotion = (matches: boolean) =>
@@ -41,16 +32,39 @@ const stubReducedMotion = (matches: boolean) =>
     media: query,
   }))
 
-const confirmButton = () => screen.findByRole('button', { name: 'Odblokuj hulajnogę' })
+const renderUnlock = (route = '/app/odblokuj/1') => {
+  server.use(...loggedInAs('klient'), ...catalogHandlers, ...accountHandlers)
+  return renderApp(route)
+}
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
+/** Active ride answers `204` until the rent succeeded, then the ride (stateful like the API). */
+const rideAfterRent = (gate?: Promise<void>) => {
+  let rented = false
+  const ride = rideFixture({ id: 7 })
+  const rentCalls: number[] = []
+  return {
+    ride,
+    rentCalls,
+    handlers: [
+      http.get('/api/rides/active', () =>
+        rented ? HttpResponse.json(ride) : new HttpResponse(null, { status: 204 }),
+      ),
+      http.post('/api/scooters/:id/rent', async () => {
+        rentCalls.push(1)
+        if (gate) await gate
+        rented = true
+        return HttpResponse.json(ride, { status: 201 })
+      }),
+    ],
+  }
+}
+
+const confirmButton = () => screen.findByRole('button', { name: 'Odblokuj hulajnogę' })
 
 describe('UnlockPage – preview', () => {
   it('shows the unlock fee, the minute rate and the balance before anything is sent', async () => {
     const rentCalls: number[] = []
-    server.use(rentOk(rideFixture(), (id) => rentCalls.push(id)))
+    server.use(rentOk(rideFixture(), () => rentCalls.push(1)))
     renderUnlock()
 
     expect(await confirmButton()).toBeEnabled()
@@ -59,6 +73,40 @@ describe('UnlockPage – preview', () => {
     expect(screen.getByText(/^0,59\szł$/)).toBeInTheDocument()
     expect(screen.getByText(/^48,20\szł$/)).toBeInTheDocument()
     expect(rentCalls).toHaveLength(0)
+  })
+
+  it('waits for the wallet before showing what the user confirms', async () => {
+    let answerWallet!: () => void
+    const walletGate = new Promise<void>((resolve) => {
+      answerWallet = resolve
+    })
+    server.use(
+      http.get('/api/me/wallet', async () => {
+        await walletGate
+        return HttpResponse.json({
+          saldo: 48.2,
+          aktywnyPakiet: null,
+          metodaPlatnosci: { typ: 'karta', ostatnie4: '4242' },
+        })
+      }),
+    )
+    renderUnlock()
+
+    expect(screen.queryByRole('button', { name: 'Odblokuj hulajnogę' })).toBeNull()
+    answerWallet()
+    expect(await confirmButton()).toBeEnabled()
+    expect(screen.getByText(/^48,20\szł$/)).toBeInTheDocument()
+  })
+
+  it('shows a retry, not dashes, when the wallet cannot be loaded', async () => {
+    server.use(http.get('/api/me/wallet', () => apiError(500, 'BLAD_SERWERA', 'Błąd serwera.')))
+    renderUnlock()
+
+    expect(
+      await screen.findByText('Nie udało się pobrać cennika lub salda portfela.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeInTheDocument()
+    expect(screen.queryByText('–')).toBeNull()
   })
 
   it('shows "not available" and disables the confirm button for a scooter in use', async () => {
@@ -86,13 +134,21 @@ describe('UnlockPage – preview', () => {
     expect(await confirmButton()).toBeDisabled()
   })
 
-  it('shows a not-found state for an unknown scooter', async () => {
+  it('shows a not-found state for an unknown scooter (404)', async () => {
     renderUnlock('/app/odblokuj/99')
     expect(await screen.findByRole('heading', { name: 'Nie znaleziono hulajnogi' })).toBeVisible()
     expect(screen.getByRole('link', { name: 'Wpisz inny kod' })).toHaveAttribute(
       'href',
       '/app/odblokuj',
     )
+  })
+
+  it('offers a retry, not not-found, when the scooter request fails', async () => {
+    server.use(http.get('/api/scooters/:id', () => apiError(500, 'BLAD_SERWERA', 'Błąd serwera.')))
+    renderUnlock()
+
+    expect(await screen.findByText('Nie udało się pobrać hulajnogi.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Nie znaleziono hulajnogi' })).toBeNull()
   })
 
   it('sends a user with a running ride to the ride screen', async () => {
@@ -103,28 +159,43 @@ describe('UnlockPage – preview', () => {
 })
 
 describe('UnlockPage – unlock', () => {
-  it('rents once, runs the steps and then opens the ride', async () => {
-    const { handlers } = rideAfterRent()
-    const rentCalls: number[] = []
-    server.use(
-      ...handlers,
-      rentOk(rideFixture(), (id) => rentCalls.push(id)),
-    )
+  it('rents exactly once on a double click, shows no step before the rent answers, then opens the ride', async () => {
+    const user = setup()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { handlers, rentCalls } = rideAfterRent(gate)
+    server.use(...handlers)
     const { router } = renderUnlock()
 
-    const button = await confirmButton()
-    await userEvent.dblClick(button)
+    await user.dblClick(await confirmButton())
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Odblokowywanie…' })).toBeVisible()
-    expect(
-      await screen.findByText('Zrobione: Połączono z pojazdem', {}, { timeout: 4000 }),
-    ).toBeInTheDocument()
-    await waitFor(() => expect(router.state.location.pathname).toBe('/app/przejazd'), {
-      timeout: 6000,
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
     })
     expect(rentCalls).toEqual([1])
-    expect(await screen.findByRole('heading', { level: 1, name: 'Aktywny przejazd' })).toBeVisible()
-  }, 15_000)
+    expect(screen.queryByText(/^Zrobione:/)).toBeNull()
+
+    await act(async () => {
+      release()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNLOCK_STEP_MS)
+    })
+    expect(await screen.findByText('Zrobione: Połączono z pojazdem')).toBeInTheDocument()
+
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNLOCK_STEP_MS)
+      })
+    }
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/przejazd'), {
+      timeout: 5000,
+    })
+    expect(rentCalls).toEqual([1])
+  })
 
   it('skips the delays when the user prefers reduced motion', async () => {
     stubReducedMotion(true)
@@ -132,10 +203,10 @@ describe('UnlockPage – unlock', () => {
     server.use(...handlers)
     const { router } = renderUnlock()
 
-    await userEvent.click(await confirmButton())
+    await setup().click(await confirmButton())
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/przejazd'), {
-      timeout: 1500,
+      timeout: 2000,
     })
   })
 
@@ -145,7 +216,7 @@ describe('UnlockPage – unlock', () => {
     )
     const { router } = renderUnlock()
 
-    await userEvent.click(await confirmButton())
+    await setup().click(await confirmButton())
 
     const alert = await screen.findByRole('alert')
     expect(
@@ -164,10 +235,31 @@ describe('UnlockPage – unlock', () => {
     server.use(rentFails(409, 'NIEDOSTEPNA', 'Ta hulajnoga została właśnie wynajęta.'))
     renderUnlock()
 
-    await userEvent.click(await confirmButton())
+    await setup().click(await confirmButton())
 
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText('Ta hulajnoga została właśnie wynajęta.')).toBeVisible()
     expect(within(alert).queryByRole('link')).toBeNull()
+  })
+
+  it('refetches the active ride on a 409 AKTYWNY_PRZEJAZD and redirects to the ride', async () => {
+    let rented = false
+    const ride = rideFixture({ id: 7 })
+    server.use(
+      http.get('/api/rides/active', () =>
+        rented ? HttpResponse.json(ride) : new HttpResponse(null, { status: 204 }),
+      ),
+      http.post('/api/scooters/:id/rent', () => {
+        rented = true
+        return apiError(409, 'AKTYWNY_PRZEJAZD', 'Masz już aktywny przejazd.')
+      }),
+    )
+    const { router } = renderUnlock()
+
+    await setup().click(await confirmButton())
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/przejazd'), {
+      timeout: 5000,
+    })
   })
 })

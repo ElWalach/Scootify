@@ -5,7 +5,7 @@ import { useWallet } from '../../api/account'
 import { ApiError } from '../../api/client'
 import { usePricing, useScooter } from '../../api/catalog'
 import { useActiveRide, useRentScooter } from '../../api/rides'
-import { Button, EmptyState, Spinner } from '../../components/ui'
+import { Button, EmptyState, ErrorState, Spinner } from '../../components/ui'
 import { formatPLN, formatPercent } from '../../lib/format'
 import { UnlockSteps } from './ride/UnlockSteps'
 import {
@@ -80,7 +80,7 @@ export default function UnlockPage() {
     setRentDone(true)
   }
 
-  if (!validId || (scooterQuery.isError && !unlocking)) {
+  if (!validId || (scooterQuery.isError && !unlocking && isNotFound(scooterQuery.error))) {
     return (
       <div className="px-5 pt-6 pb-8">
         <EmptyState
@@ -96,7 +96,18 @@ export default function UnlockPage() {
     )
   }
 
-  if (activeRide.isPending || scooterQuery.isPending || pricing.isPending) {
+  if (scooterQuery.isError && !unlocking) {
+    return (
+      <div className="px-5 pt-6 pb-8">
+        <ErrorState
+          message="Nie udało się pobrać hulajnogi."
+          onRetry={() => void scooterQuery.refetch()}
+        />
+      </div>
+    )
+  }
+
+  if (activeRide.isPending || scooterQuery.isPending || pricing.isPending || wallet.isPending) {
     return (
       <div className="flex justify-center py-12">
         <Spinner size={32} />
@@ -107,7 +118,6 @@ export default function UnlockPage() {
   const scooter = scooterQuery.data
   if (!scooter) return null
 
-  const tariff = pricing.data?.find((p) => p.typ === 'minutowy')
   const details = `${scooter.kodQr} · ${scooter.model.nazwa}`
 
   if (unlocking) {
@@ -128,6 +138,21 @@ export default function UnlockPage() {
     )
   }
 
+  if (pricing.isError || wallet.isError) {
+    return (
+      <div className="px-5 pt-6 pb-8">
+        <ErrorState
+          message="Nie udało się pobrać cennika lub salda portfela."
+          onRetry={() => {
+            void pricing.refetch()
+            void wallet.refetch()
+          }}
+        />
+      </div>
+    )
+  }
+
+  const tariff = pricing.data?.find((p) => p.typ === 'minutowy')
   const message = error instanceof Error ? error.message : null
   const errorCode = error instanceof ApiError ? error.kod : null
   const rentable = RENTABLE_STATUSES.includes(scooter.status)
@@ -190,4 +215,9 @@ export default function UnlockPage() {
       </div>
     </div>
   )
+}
+
+/** Only a 404 means "no such scooter"; other failures get a retry instead. */
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404
 }

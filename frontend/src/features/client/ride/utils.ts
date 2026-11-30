@@ -86,7 +86,7 @@ export function settlementRows(r: RideSettlement): SettlementRow[] {
       label: 'Jazda',
       hint:
         r.zPakietu > 0
-          ? `${paidMinutes} z ${r.minuty} min płatnych, reszta z pakietu`
+          ? `${paidMinutes} z ${r.minuty} min płatnych, reszta z pakietu lub abonamentu`
           : `${r.minuty} min`,
       value: formatPLN(money(paidMinutes * r.stawka)),
       tone: 'default',

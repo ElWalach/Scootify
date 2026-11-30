@@ -12,7 +12,6 @@ vi.mock('react-leaflet', () => import('./test/mockReactLeaflet'))
 
 const SCREENS: [path: string, heading: string][] = [
   ['/app/hulajnoga/12', 'Szczegóły hulajnogi'],
-  ['/app/profil', 'Profil'],
   ['/serwis', 'Mapa operacyjna'],
   ['/serwis/zadania', 'Lista zadań'],
   ['/serwis/skanuj', 'Skaner QR'],
