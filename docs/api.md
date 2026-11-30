@@ -309,9 +309,86 @@ _Not implemented yet._
 
 ## Fault reports – `/api/reports`
 
-<!-- Filled by #23, #32. Replace this comment with the section; keep other sections untouched. -->
+<!-- #23 documents the client side below (create, photo, uploads, /api/me/reports, /api/me/last-scooter). #32 appends the admin listing/management below this line. -->
 
-_Not implemented yet._
+All endpoints need a logged-in user (`401 NIEZALOGOWANY` otherwise).
+
+`Report` object (returned by every endpoint here):
+
+| Field | Notes |
+|---|---|
+| `id` | |
+| `hulajnoga` | `{ id, kodQr }` |
+| `kategoria` | `bateria` \| `hamulec` \| `opona` \| `oswietlenie` \| `kod_qr` \| `inne` |
+| `opis` | string or `null` |
+| `niezdatna` | the reporter says the scooter can't be ridden |
+| `priorytet` | `niski` \| `sredni` \| `wysoki` \| `pilne` (computed, see below) |
+| `status` | `nowe` \| `przypisane` \| `w_naprawie` \| `rozwiazane` (new reports are `nowe`) |
+| `zdjecie` | stored file name or `null`; the image is served at `/api/uploads/{zdjecie}` |
+| `utworzono` | ISO time |
+
+### `POST /api/reports`
+
+Body (JSON): `{ "hulajnogaId"?: 1, "kodQr"?: "SC-001", "kategoria": "hamulec", "opis"?: "…", "niezdatna"?: false }`
+
+- Identify the scooter by `hulajnogaId` or `kodQr` (at least one; if both are sent they must point to the same scooter).
+- `kategoria` – one of the values above. `opis` – 0–1000 characters (trimmed), required (non-blank) for `inne`.
+  `niezdatna` defaults to `false`.
+- **Priority** – `hamulec` → `pilne`; `opona`, `oswietlenie` → `wysoki`; `bateria` → `sredni`; `kod_qr`, `inne` →
+  `niski`. `niezdatna: true` raises anything below `wysoki` to `wysoki`.
+- **Side-effects of `niezdatna: true`** (one transaction): the scooter becomes `w_serwisie` (its reservation, if any,
+  is cleared) and a `historia_statusow` row is written – unless it is `w_uzyciu` (the ride is not interrupted) or
+  already `w_serwisie`; in every case a service task `naprawa` (`otwarte`, same priority) is created for the report.
+- `201` – `Report`.
+- `400 WALIDACJA` – bad JSON/type, unknown `kategoria`, missing/too long `opis`, no scooter identifier, mismatching
+  `hulajnogaId`/`kodQr` (`pola` names the field).
+- `404 NIE_ZNALEZIONO` – unknown scooter id / QR code.
+
+```bash
+curl -b cookies -X POST http://localhost:8080/scootify/api/reports \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"kodQr":"SC-001","kategoria":"opona","opis":"Przebita dętka","niezdatna":true}'
+```
+
+```json
+{ "id": 7, "hulajnoga": { "id": 1, "kodQr": "SC-001" }, "kategoria": "opona", "opis": "Przebita dętka",
+  "niezdatna": true, "priorytet": "wysoki", "status": "nowe", "zdjecie": null, "utworzono": "2026-05-04T12:30:00" }
+```
+
+### `POST /api/reports/{id}/photo`
+
+Attaches (or replaces) the photo. Only the report's author, `serwisant` or `administrator`.
+Body: `multipart/form-data` with the file in the field `zdjecie` (JPEG or PNG, ≤ 5 MB). The declared part content type
+**and** the file's magic bytes must both say JPEG/PNG. The client's file name is ignored: the file is stored under
+`<directory of the DB file>/uploads/<random UUID>.jpg|png`.
+
+- `200` – updated `Report` (`zdjecie` set; a previous photo file is deleted).
+- `400 WALIDACJA` – not multipart, missing/empty `zdjecie`, wrong type, not a real JPEG/PNG, larger than 5 MB.
+- `403 BRAK_UPRAWNIEN` – not the author and not staff. `404 NIE_ZNALEZIONO` – unknown report.
+
+```bash
+curl -b cookies -X POST http://localhost:8080/scootify/api/reports/7/photo \
+  -H 'X-Requested-With: XMLHttpRequest' -F 'zdjecie=@usterka.jpg;type=image/jpeg'
+```
+
+### `GET /api/uploads/{name}`
+
+Serves an uploaded photo with `Content-Type: image/jpeg` or `image/png`. `{name}` must match
+`[a-f0-9-]+\.(jpg|png)`, otherwise `404`. Allowed for the author of a report that references the file, and for
+`serwisant`/`administrator`; other users get `403 BRAK_UPRAWNIEN`; a missing file is `404 NIE_ZNALEZIONO`.
+
+### `GET /api/me/reports`
+
+The caller's own reports, newest first, with their current `status`. Paginated (`strona`, `liczba`).
+
+- `200` – `{ "elementy": [ Report, … ], "strona": 1, "liczba": 20, "razem": 3 }`
+
+### `GET /api/me/last-scooter`
+
+The scooter of the caller's most recent ride (cancelled rides are ignored) – a default for the report form.
+
+- `200` – `{ "id": 6, "kodQr": "SC-006" }`
+- `204` – the user has not ridden yet.
 
 ## Admin – fleet
 
