@@ -7,6 +7,7 @@ import { AdminLayout } from './layouts/AdminLayout'
 import { ClientLayout } from './layouts/ClientLayout'
 import { PublicLayout } from './layouts/PublicLayout'
 import { ServiceLayout } from './layouts/ServiceLayout'
+import { HomePage } from './features/guest/HomePage'
 import { NotFound } from './pages/NotFound'
 
 /** `[path, title]` pairs; `path` is relative to the layout's prefix (`''` = index). */
@@ -64,7 +65,11 @@ const guarded = (roles: Rola[], layout: React.ReactNode) => (
 )
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <PublicLayout />, children: children(PUBLIC) },
+  {
+    path: '/',
+    element: <PublicLayout />,
+    children: [{ index: true, element: <HomePage /> }, ...children(PUBLIC).filter((r) => !r.index)],
+  },
   {
     path: '/app',
     element: guarded(['klient'], <ClientLayout />),
