@@ -179,6 +179,18 @@ class AdminTasksIT {
     }
 
     @Test
+    void hugeOrFractionalNumbersInTheRawBodyAreTypeErrors() throws Exception {
+        String base = "\"typ\":\"relokacja\",\"strefaDocelowaId\":2,\"priorytet\":\"niski\"";
+        assertField(post(szef, "/api/admin/tasks", "{" + base + ",\"hulajnogaIds\":[1,1e20000]}"), "hulajnogaIds");
+        assertField(post(szef, "/api/admin/tasks", "{" + base + ",\"hulajnogaIds\":[1e99999999999]}"), "hulajnogaIds");
+        assertField(post(szef, "/api/admin/tasks", "{" + base + ",\"hulajnogaIds\":[2.5]}"), "hulajnogaIds");
+        assertField(post(szef, "/api/admin/tasks", "{\"typ\":\"przeglad\",\"priorytet\":\"niski\",\"hulajnogaId\":1e20000}"),
+                "hulajnogaId");
+        assertField(post(szef, "/api/admin/tasks", "{\"typ\":\"przeglad\",\"priorytet\":\"niski\",\"hulajnogaId\":1e99999999999}"),
+                "hulajnogaId");
+    }
+
+    @Test
     void validatesRelocationRules() throws Exception {
         String base = "\"typ\":\"relokacja\",\"priorytet\":\"niski\"";
         assertField(post(szef, "/api/admin/tasks", "{" + base + ",\"strefaDocelowaId\":2}"), "hulajnogaIds");

@@ -30,17 +30,17 @@ public class AdminTasksServlet extends ApiServlet {
     protected void handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         CurrentUser admin = requireAdmin(req);
         if (!pathSegments(req).isEmpty()) throw ApiException.metodaNiedozwolona();
-        JsonObject body = BodyFields.object(req);
+        JsonObject body = JsonBody.object(req);
         Map<String, String> errors = new LinkedHashMap<>();
         TaskInput input = new TaskInput(
-                BodyFields.text(body, "typ", errors),
-                BodyFields.integer(body, "hulajnogaId", errors),
-                BodyFields.integer(body, "strefaDocelowaId", errors),
-                BodyFields.integers(body, "hulajnogaIds", errors),
-                BodyFields.integer(body, "przypisanyId", errors),
-                BodyFields.text(body, "priorytet", errors),
-                BodyFields.text(body, "notatka", errors));
-        BodyFields.failOnTypeErrors(errors);
+                JsonBody.text(body, "typ", errors),
+                JsonBody.integer(body, "hulajnogaId", errors),
+                JsonBody.integer(body, "strefaDocelowaId", errors),
+                JsonBody.integers(body, "hulajnogaIds", errors),
+                JsonBody.integer(body, "przypisanyId", errors),
+                JsonBody.text(body, "priorytet", errors),
+                JsonBody.text(body, "notatka", errors));
+        JsonBody.failOnTypeErrors(errors);
         Json.write(resp, 201, workflow.createTask(admin, input));
     }
 

@@ -143,7 +143,10 @@ public class ReportWorkflowService {
                 }
                 reports.insertHistory(c, "zgloszenie", reportId, from, to, actor.id(), patch.notatka(), now);
                 if ("rozwiazane".equals(to)) {
-                    tasks.closeRepairTasks(c, reportId, now);
+                    for (TaskRepository.Closed task : tasks.closeRepairTasks(c, reportId, now)) {
+                        reports.insertHistory(c, "zadanie", task.id(), task.from(), "wykonane", actor.id(),
+                                "Zgłoszenie #" + reportId + " rozwiązane", now);
+                    }
                     releaseScooter(c, actor, report.hulajnogaId(), reportId, now);
                 }
             }

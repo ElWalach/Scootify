@@ -26,18 +26,18 @@ public class AdminReportsServlet extends ApiServlet {
         if (segments.size() != 1) throw ApiException.nieZnaleziono("Nie znaleziono zasobu.");
         int id = pathInt(segments, 0);
 
-        JsonObject body = BodyFields.object(req);
+        JsonObject body = JsonBody.object(req);
         Map<String, String> errors = new LinkedHashMap<>();
         // these three cannot be cleared; an explicit null is an error, while an absent field means "no change"
-        BodyFields.noNull(body, "przypisanyId", errors);
-        BodyFields.noNull(body, "priorytet", errors);
-        BodyFields.noNull(body, "status", errors);
+        JsonBody.noNull(body, "przypisanyId", errors);
+        JsonBody.noNull(body, "priorytet", errors);
+        JsonBody.noNull(body, "status", errors);
         ReportPatch patch = new ReportPatch(
-                BodyFields.integer(body, "przypisanyId", errors),
-                BodyFields.text(body, "priorytet", errors),
-                BodyFields.text(body, "status", errors),
-                BodyFields.text(body, "notatka", errors));
-        BodyFields.failOnTypeErrors(errors);
+                JsonBody.integer(body, "przypisanyId", errors),
+                JsonBody.text(body, "priorytet", errors),
+                JsonBody.text(body, "status", errors),
+                JsonBody.text(body, "notatka", errors));
+        JsonBody.failOnTypeErrors(errors);
         Json.write(resp, 200, workflow.updateReport(admin, id, patch));
     }
 

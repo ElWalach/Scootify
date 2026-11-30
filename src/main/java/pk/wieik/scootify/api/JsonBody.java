@@ -53,12 +53,39 @@ final class JsonBody {
     static Integer integer(JsonObject body, String field, Map<String, String> errors) {
         JsonElement value = body.get(field);
         if (absent(value)) return null;
-        if (isPrimitive(value, "number")) {
-            double d = value.getAsDouble();
-            if (d == Math.rint(d) && Math.abs(d) <= Integer.MAX_VALUE) return (int) d;
+        Integer number = asInteger(value);
+        if (number == null) errors.put(field, "Oczekiwano liczby całkowitej.");
+        return number;
+    }
+
+    /** Records an error when the field is present as JSON null (for fields that cannot be cleared). */
+    static void noNull(JsonObject body, String field, Map<String, String> errors) {
+        JsonElement value = body.get(field);
+        if (value != null && value.isJsonNull()) errors.put(field, "Podaj wartość – pole nie może być puste.");
+    }
+
+    /** A JSON array whose elements are all integers (see {@link #integer}); absent → null. */
+    static List<Integer> integers(JsonObject body, String field, Map<String, String> errors) {
+        JsonElement value = body.get(field);
+        if (absent(value)) return null;
+        if (value.isJsonArray()) {
+            List<Integer> out = new ArrayList<>();
+            for (JsonElement item : value.getAsJsonArray()) {
+                Integer number = asInteger(item);
+                if (number == null) break;
+                out.add(number);
+            }
+            if (out.size() == value.getAsJsonArray().size()) return out;
         }
-        errors.put(field, "Oczekiwano liczby całkowitej.");
+        errors.put(field, "Oczekiwano listy liczb całkowitych.");
         return null;
+    }
+
+    /** Null unless the element is a JSON number with no fraction that fits into an int (never throws). */
+    private static Integer asInteger(JsonElement value) {
+        if (!isPrimitive(value, "number")) return null;
+        double d = value.getAsDouble(); // 1e20000 gives Infinity, which fails the range check below
+        return d == Math.rint(d) && Math.abs(d) <= Integer.MAX_VALUE ? (int) d : null;
     }
 
     /** A JSON array of strings; each element must be a string. */

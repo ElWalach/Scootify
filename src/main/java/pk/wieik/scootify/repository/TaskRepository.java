@@ -208,16 +208,37 @@ public class TaskRepository {
         }
     }
 
-    /** Closes the open {@code naprawa} tasks of a report (resolved report). */
-    public void closeRepairTasks(Connection c, int reportId, String now) throws SQLException {
+    /** A task that was closed, with the status it had before. */
+    public record Closed(int id, String from) {}
+
+    /**
+     * Closes the open {@code naprawa} tasks of a report (resolved report) and returns them with their previous
+     * status, so the caller can write one {@code historia_statusow} row per task.
+     */
+    public List<Closed> closeRepairTasks(Connection c, int reportId, String now) throws SQLException {
+        List<Closed> closed = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement("""
-                UPDATE zadania_serwisowe SET status = 'wykonane', wykonano = ?
+                SELECT id, status FROM zadania_serwisowe
                 WHERE zgloszenie_id = ? AND typ = 'naprawa' AND status IN ('otwarte', 'w_toku')
+                ORDER BY id
                 """)) {
-            ps.setString(1, now);
-            ps.setInt(2, reportId);
-            ps.executeUpdate();
+            ps.setInt(1, reportId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) closed.add(new Closed(rs.getInt(1), rs.getString(2)));
+            }
         }
+        for (Closed task : closed) {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    UPDATE zadania_serwisowe SET status = 'wykonane', wykonano = ?
+                    WHERE id = ? AND status = ?
+                    """)) {
+                ps.setString(1, now);
+                ps.setInt(2, task.id());
+                ps.setString(3, task.from());
+                ps.executeUpdate();
+            }
+        }
+        return closed;
     }
 
     /** The open {@code naprawa} tasks of a report follow the report's assignee. */

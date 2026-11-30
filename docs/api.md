@@ -693,7 +693,9 @@ Anything else is `409 KONFLIKT`. Setting the current status is `409`. `przypisan
    scooter, note "Zgłoszenie #N rozwiązane"). Scooters in another state (e.g. `w_uzyciu`) are left alone.
 7. Priority written.
 
-Reopening (`rozwiazane → przypisane`) does not reopen the `naprawa` task and does not move the scooter back to service.
+Reopening (`rozwiazane → przypisane`) does not recreate or reopen the closed `naprawa` task, and does not move the
+scooter back to service. Each task closed on resolve gets one `historia_statusow` row (`encja = zadanie`, from its
+previous status `otwarte` or `w_toku` to `wykonane`, by the administrator).
 
 Returns `200` with the detail (`GET /api/reports/{id}` shape).
 

@@ -189,6 +189,16 @@ class ReportWorkflowIT {
     }
 
     @Test
+    void hugeOrFractionalNumbersAreTypeErrorsNotServerErrors() throws Exception {
+        int id = report(10, "nowe", null, "niski", "2026-02-02T11:00:00");
+        assertField(patch(szef, id, "{\"przypisanyId\":1e20000}"), "przypisanyId");
+        assertField(patch(szef, id, "{\"przypisanyId\":1e99999999999}"), "przypisanyId");
+        assertField(patch(szef, id, "{\"przypisanyId\":-1e99999999999}"), "przypisanyId");
+        assertField(patch(szef, id, "{\"przypisanyId\":2.0000000001}"), "przypisanyId");
+        assertEquals("nowe", status(id));
+    }
+
+    @Test
     void patchValidatesFieldsAndAssignee() throws Exception {
         int id = report(10, "nowe", null, "niski", "2026-02-02T10:00:00");
         assertEquals(400, patch(szef, id, "{}").statusCode());
@@ -308,6 +318,8 @@ class ReportWorkflowIT {
         assertEquals("do_naladowania", scooterStatus(2));
         assertEquals("wykonane", taskStatus(lowTask));
         assertEquals(1, count("SELECT COUNT(*) FROM zadania_serwisowe WHERE id = " + lowTask + " AND wykonano IS NOT NULL"));
+        assertEquals(1, count("SELECT COUNT(*) FROM historia_statusow WHERE encja = 'zadanie' AND encja_id = " + lowTask
+                + " AND z_statusu = 'w_toku' AND na_status = 'wykonane' AND zmienil_id = " + szefId));
         assertEquals(1, count("SELECT COUNT(*) FROM historia_statusow WHERE encja = 'hulajnoga' AND encja_id = 2"
                 + " AND z_statusu = 'w_serwisie' AND na_status = 'do_naladowania' AND notatka LIKE 'Zgłoszenie #"
                 + low + " %'"));
