@@ -24,14 +24,14 @@ INSERT OR IGNORE INTO hulajnogi (kod_qr, model_id, strefa_id, bateria, status, s
 SELECT 'SC-0004', m.id, s.id, 95, 'w_uzyciu', 50.0590, 19.9400
 FROM modele m, strefy s WHERE m.nazwa = 'Ninebot Max G30' AND s.nazwa = 'Rynek Główny';
 
-INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, zakonczenie, koszt)
-SELECT u.id, h.id, '2026-11-20 08:15', '2026-11-20 08:32', 9.30
+INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, zakonczenie, koszt, status, dystans_km)
+SELECT u.id, h.id, '2026-11-20T08:15:00', '2026-11-20T08:32:00', 9.30, 'zakonczony', 3.4
 FROM uzytkownicy u, hulajnogi h
 WHERE u.login = 'JanKowalski' AND h.kod_qr = 'SC-0001'
-  AND NOT EXISTS (SELECT 1 FROM przejazdy WHERE hulajnoga_id = h.id AND rozpoczecie = '2026-11-20 08:15');
+  AND NOT EXISTS (SELECT 1 FROM przejazdy WHERE hulajnoga_id = h.id AND rozpoczecie = '2026-11-20T08:15:00');
 
-INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, zakonczenie, koszt)
-SELECT u.id, h.id, '2026-11-21 17:40', '2026-11-21 17:58', 10.10
+INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, zakonczenie, koszt, status, dystans_km)
+SELECT u.id, h.id, '2026-11-21T17:40:00', '2026-11-21T17:58:00', 10.10, 'zakonczony', 3.9
 FROM uzytkownicy u, hulajnogi h
 WHERE u.login = 'AnnaNowak' AND h.kod_qr = 'SC-0001'
-  AND NOT EXISTS (SELECT 1 FROM przejazdy WHERE hulajnoga_id = h.id AND rozpoczecie = '2026-11-21 17:40');
+  AND NOT EXISTS (SELECT 1 FROM przejazdy WHERE hulajnoga_id = h.id AND rozpoczecie = '2026-11-21T17:40:00');

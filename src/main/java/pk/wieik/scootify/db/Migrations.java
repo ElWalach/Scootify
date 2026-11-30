@@ -8,7 +8,9 @@ public final class Migrations {
 
     public static List<Migration> all() {
         return List.of(
-                new V1StageOneSchema()
+                new V1StageOneSchema(),
+                new V2ExtendExistingTables(),
+                new V3DomainTables()
         );
     }
 }
