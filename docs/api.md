@@ -619,9 +619,79 @@ W-000123;Anna Nowak;anna@example.com;SC-002;2026-05-04T09:00:00;1800;17,50;nieop
 
 ## Admin – users
 
-<!-- Filled by #33. Replace this comment with the section; keep other sections untouched. -->
+All endpoints below require the `administrator` role (`401 NIEZALOGOWANY` when logged out, `403 BRAK_UPRAWNIEN` for
+other roles, also on writes without `X-Requested-With`). `rola` is `klient | serwisant | administrator`.
+Passwords and salts are never returned.
 
-_Not implemented yet._
+Safety rules (enforced in one database transaction, so concurrent requests cannot break them):
+
+- nobody blocks, demotes or deletes **their own** account → `409 OPERACJA_NA_SOBIE`;
+- the **last active administrator** (not blocked, role `administrator`) cannot be blocked, demoted or deleted → `409 KONFLIKT`;
+- a user with a **running ride** (`aktywny` / `wstrzymany`) cannot be blocked → `409 KONFLIKT`;
+- blocking releases the user's reserved scooters (status `dostepna`, with a `historia_statusow` row);
+- a blocked user gets `403` on every request except logout; a role change applies on the user's **next request**.
+
+### `GET /api/admin/users?q=&rola=&zablokowany=&strona=&liczba=`
+
+Paged list. All params optional:
+
+| param | meaning |
+|---|---|
+| `q` | case-insensitive substring of name, login, e-mail or phone (≤ 100 chars). Works for Polish letters (`ŁUKASZ` finds `Łukasz`); `%` and `_` are literal characters |
+| `rola` | `klient`, `serwisant` or `administrator` |
+| `zablokowany` | `true` or `false` |
+| `strona`, `liczba` | standard pagination |
+
+- `200` – `Page<AdminUser>`; ordered by id. `liczbaPrzejazdow` is the number of rides, `ostatniPrzejazd` the start of
+  the latest ride (`null` if none).
+- `400 WALIDACJA` – invalid `rola`, `zablokowany`, `q` or pagination (details in `pola`).
+
+```json
+{ "elementy": [ { "id": 9, "login": "anna@example.com", "imieNazwisko": "Anna Nowak", "email": "anna@example.com",
+                  "telefon": "+48 500 100 200", "rola": "klient", "saldo": 12.5, "zablokowany": false,
+                  "utworzono": "2026-03-01T10:00:00", "liczbaPrzejazdow": 4,
+                  "ostatniPrzejazd": "2026-05-04T09:00:00" } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+### `GET /api/admin/users/{id}`
+
+- `200` – the `AdminUser` fields plus `przejazdy` (last 10 rides: `id, rozpoczecie, zakonczenie, status, koszt,
+  hulajnoga {id, kodQr}`) and `transakcje` (`liczba`, `suma` = sum of signed amounts, `ostatnia` = latest time).
+- `404 NIE_ZNALEZIONO` – unknown id (or not a number).
+
+### `POST /api/admin/users`
+
+Body: `{ "imieNazwisko", "email", "telefon", "haslo", "rola" }`. Same rules as registration: name 3–80 characters,
+valid e-mail (≤ 120), phone 9–15 digits (optional `+`), password 12–128 characters. The account is created like a
+registered one: `login` is the e-mail in lower case, so it can log in with its e-mail. Balance 0.
+
+- `201` – the created `AdminUser` (with `liczbaPrzejazdow: 0`, `ostatniPrzejazd: null`).
+- `400 WALIDACJA` – invalid fields (`pola`); a field of the wrong JSON type is also reported in `pola`.
+- `409 KONFLIKT` – e-mail already used (`pola.email`).
+
+```json
+{ "imieNazwisko": "Piotr Serwis", "email": "piotr@example.com", "telefon": "+48 600 700 800",
+  "haslo": "correct-horse-battery", "rola": "serwisant" }
+```
+
+### `PATCH /api/admin/users/{id}`
+
+Body: any of `{ "zablokowany": true|false, "rola": "klient"|"serwisant"|"administrator" }`; at least one field.
+
+- `200` – the updated `AdminUser`.
+- `400 WALIDACJA` – no field, wrong JSON type, or unknown role (`pola`).
+- `404 NIE_ZNALEZIONO` – unknown id.
+- `409 OPERACJA_NA_SOBIE` – own account (block or demotion).
+- `409 KONFLIKT` – last active administrator, or blocking a user with a running ride.
+
+### `DELETE /api/admin/users/{id}`
+
+- `204` – deleted.
+- `404 NIE_ZNALEZIONO` – unknown id.
+- `409 OPERACJA_NA_SOBIE` – own account.
+- `409 KONFLIKT` – last active administrator, or the account has any history (rides, transactions, reports, tasks,
+  reservations, status history): `"Użytkownik ma historię – zablokuj konto zamiast usuwać."` Block the account instead.
 
 ## Admin – pricing & zones
 
