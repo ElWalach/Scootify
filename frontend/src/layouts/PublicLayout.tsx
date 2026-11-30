@@ -2,7 +2,9 @@ import clsx from 'clsx'
 import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useMe } from '../api/auth'
 import { Button, Logo } from '../components/ui'
+import { HOME_BY_ROLE } from '../features/auth/roles'
 
 type NavItem = { to: string; label: string; router?: boolean }
 
@@ -59,6 +61,48 @@ function NavLinks({ onNavigate, className }: { onNavigate?: () => void; classNam
   )
 }
 
+/** "Moje konto" for logged-in users, login/register otherwise (nothing while `me` loads). */
+function AccountActions({ onNavigate, mobile }: { onNavigate?: () => void; mobile?: boolean }) {
+  const { data: me, isPending } = useMe()
+  if (isPending) return null
+  if (me) {
+    return (
+      <Button
+        as={Link}
+        to={HOME_BY_ROLE[me.rola]}
+        size={mobile ? 'md' : 'sm'}
+        onClick={onNavigate}
+        fullWidth={mobile}
+      >
+        Moje konto
+      </Button>
+    )
+  }
+  return (
+    <>
+      <Button
+        as={Link}
+        to="/logowanie"
+        variant="outline"
+        size={mobile ? 'md' : 'sm'}
+        onClick={onNavigate}
+        fullWidth={mobile}
+      >
+        Zaloguj się
+      </Button>
+      <Button
+        as={Link}
+        to="/rejestracja"
+        size={mobile ? 'md' : 'sm'}
+        onClick={onNavigate}
+        fullWidth={mobile}
+      >
+        Załóż konto
+      </Button>
+    </>
+  )
+}
+
 export function PublicLayout() {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
@@ -74,12 +118,7 @@ export function PublicLayout() {
             <NavLinks className="flex items-center justify-center gap-8" />
           </nav>
           <div className="ml-auto hidden items-center gap-3 md:flex">
-            <Button as={Link} to="/logowanie" variant="outline" size="sm">
-              Zaloguj się
-            </Button>
-            <Button as={Link} to="/rejestracja" size="sm">
-              Załóż konto
-            </Button>
+            <AccountActions />
           </div>
           <button
             type="button"
@@ -100,12 +139,7 @@ export function PublicLayout() {
           >
             <NavLinks onNavigate={close} className="flex flex-col gap-3" />
             <div className="flex flex-col gap-2">
-              <Button as={Link} to="/logowanie" variant="outline" onClick={close} fullWidth>
-                Zaloguj się
-              </Button>
-              <Button as={Link} to="/rejestracja" onClick={close} fullWidth>
-                Załóż konto
-              </Button>
+              <AccountActions onNavigate={close} mobile />
             </div>
           </nav>
         )}
