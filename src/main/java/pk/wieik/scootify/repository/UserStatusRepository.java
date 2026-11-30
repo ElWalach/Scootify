@@ -10,13 +10,17 @@ import java.util.Optional;
 
 /** Cheap per-request account checks used by the API security filter. */
 public class UserStatusRepository {
-    /** Empty if the user no longer exists; otherwise whether the account is blocked ({@code zablokowany}). */
-    public Optional<Boolean> isBlocked(int userId) throws SQLException {
+    /** Current blocked flag and role level ({@code uprawnienia}) of an existing account. */
+    public record State(boolean zablokowany, int uprawnienia) {}
+
+    /** Empty if the user no longer exists; otherwise the current blocked flag and role. */
+    public Optional<State> state(int userId) throws SQLException {
         try (Connection connection = Database.getConnection();
-             PreparedStatement ps = connection.prepareStatement("SELECT zablokowany FROM uzytkownicy WHERE id = ?")) {
+             PreparedStatement ps = connection.prepareStatement(
+                     "SELECT zablokowany, uprawnienia FROM uzytkownicy WHERE id = ?")) {
             ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(rs.getInt(1) == 1) : Optional.empty();
+                return rs.next() ? Optional.of(new State(rs.getInt(1) == 1, rs.getInt(2))) : Optional.empty();
             }
         }
     }

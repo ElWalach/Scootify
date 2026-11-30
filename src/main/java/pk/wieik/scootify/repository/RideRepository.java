@@ -9,7 +9,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Optional;
 
-/** Rides ({@code przejazdy}): starting a ride and looking up the active one. Methods with a connection join a tx. */
+/** Rides ({@code przejazdy}): starting, pausing and finishing a ride and looking up the active one. Methods with a connection join a tx. */
 public class RideRepository {
     public record RideRow(int id, int uzytkownikId, int hulajnogaId, String status, String rozpoczecie,
                           String zakonczenie, double dystansKm, double koszt, double oplataDodatkowa,
@@ -29,6 +29,41 @@ public class RideRepository {
     public Optional<RideRow> findById(int id) throws SQLException {
         try (Connection connection = Database.getConnection()) {
             return one(connection, "WHERE id = ?", id);
+        }
+    }
+
+    public Optional<RideRow> findById(Connection connection, int id) throws SQLException {
+        return one(connection, "WHERE id = ?", id);
+    }
+
+    /** {@code from → to} only if the ride is still in {@code from}; false when it changed meanwhile. */
+    public boolean changeStatus(Connection connection, int id, String from, String to) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "UPDATE przejazdy SET status = ? WHERE id = ? AND status = ?")) {
+            ps.setString(1, to);
+            ps.setInt(2, id);
+            ps.setString(3, from);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Closes a running ride; false (nothing written) when it is not {@code aktywny}/{@code wstrzymany} any more. */
+    public boolean finish(Connection connection, int id, String status, String endedAt, double km, double cost,
+                          double penalty, double endLat, double endLng, Integer packageId) throws SQLException {
+        String sql = "UPDATE przejazdy SET status = ?, zakonczenie = ?, dystans_km = ?, koszt = ?, "
+                + "oplata_dodatkowa = ?, koniec_szer = ?, koniec_dl = ?, pakiet_id = ? "
+                + "WHERE id = ? AND status IN ('aktywny', 'wstrzymany')";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, status);
+            ps.setString(2, endedAt);
+            ps.setDouble(3, km);
+            ps.setDouble(4, cost);
+            ps.setDouble(5, penalty);
+            ps.setDouble(6, endLat);
+            ps.setDouble(7, endLng);
+            ps.setObject(8, packageId);
+            ps.setInt(9, id);
+            return ps.executeUpdate() == 1;
         }
     }
 

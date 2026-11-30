@@ -278,7 +278,7 @@ is `oplata_odblokowanie` of the active `minutowy` price-list entry (0 if none); 
                  "strefa": { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" }, "odleglosc": null },
   "status": "aktywny",
   "rozpoczecie": "2026-05-01T12:00:00", "zakonczenie": null,
-  "czasSek": 0, "dystansKm": 0.0, "koszt": 0.0, "oplataDodatkowa": 0.0,
+  "czasSek": 0, "dystansKm": 0.0, "koszt": 0.0, "kosztBiezacy": null, "oplataDodatkowa": 0.0,
   "start": { "szerokosc": 52.2297, "dlugosc": 21.0122 },
   "koniec": null
 }
@@ -370,9 +370,88 @@ curl -i -c jar -X POST http://localhost:8080/scootify/api/contact \
 
 ## Rides – `/api/rides/*`
 
-<!-- Filled by #21. Replace this comment with the section; keep other sections untouched. -->
+The caller's own ride. Any logged-in user passes `ApiSecurityFilter`; pause/resume/end additionally require that the
+ride belongs to the caller (`403 BRAK_UPRAWNIEN` for someone else's ride, `404` for an unknown id). A ride is started
+with `POST /api/scooters/{id}/rent` (see above). Every non-GET call needs the `X-Requested-With` header.
 
-_Not implemented yet._
+`Ride` is the object returned by `rent` (see above), with these differences for a running ride read through this
+section: `kosztBiezacy` is the price **if the ride ended now** (unlock fee + minutes, after the package/subscription,
+without the out-of-zone fee; `null` in the `rent` response and for finished rides), `dystansKm` and
+`hulajnoga.bateria` are simulated from the elapsed time (the stored battery only changes when the ride ends), `koszt`
+is `0` until the ride ends. For a finished ride `koszt` is the price of the ride itself, `oplataDodatkowa` the
+out-of-zone fee (not part of `koszt`).
+
+### `GET /api/rides/active`
+
+- `200` – the caller's `aktywny` or `wstrzymany` `Ride` with live `czasSek`, `kosztBiezacy`, `dystansKm`, `hulajnoga.bateria`.
+- `204` – no running ride (empty body).
+
+```bash
+curl -b jar http://localhost:8080/scootify/api/rides/active
+```
+
+### `POST /api/rides/{id}/pause` · `POST /api/rides/{id}/resume`
+
+No body. `aktywny` → `wstrzymany` and back; the scooter stays `w_uzyciu`. **A paused ride is billed exactly like a
+running one** (same time, same rate – there is no pause discount); it only tells the app/fleet that the scooter is
+parked for a moment.
+
+- `200` – the updated `Ride` (live values as above).
+- `403` – not the caller's ride · `404` – unknown id.
+- `409 KONFLIKT` – already paused / not paused, or the ride is finished.
+
+### `POST /api/rides/{id}/end`
+
+Ends the ride and settles it in **one transaction**. Body is optional: `{ "szerokosc": 52.23, "dlugosc": 21.01 }`
+is the position where the scooter was left; send both or neither (`400 WALIDACJA` otherwise, or for values outside
+−90…90 / −180…180). Without a body the end point is simulated: a random point at most `dystansKm` from the start,
+inside an `obszar` zone (if any are defined).
+
+- `200` – `RideSummary`:
+
+```json
+{
+  "przejazd": { "id": 7, "status": "zakonczony", "koszt": 9.0, "oplataDodatkowa": 0.0, "czasSek": 450, "dystansKm": 2.0,
+                "koniec": { "szerokosc": 52.25, "dlugosc": 21.0 }, "hulajnoga": { "id": 1, "status": "dostepna", "bateria": 76 } },
+  "rozliczenie": { "odblokowanie": 5.0, "minuty": 8, "stawka": 0.5, "zPakietu": 0, "rabat": 0.0,
+                   "oplataDodatkowa": 0.0, "razem": 9.0 },
+  "saldoPo": 91.0,
+  "pozaStrefa": false
+}
+```
+
+  (`przejazd` is the full `Ride`, abbreviated here.) `rozliczenie.razem = odblokowanie + (minuty − zPakietu) × stawka
+  − rabat + oplataDodatkowa`; `zPakietu` counts the minutes that cost nothing because of a package or the
+  subscription's daily allowance; `pozaStrefa` is `true` when `oplataDodatkowa` was charged.
+- `403` – not the caller's ride · `404` – unknown id · `409 KONFLIKT` – the ride is already finished.
+
+**Pricing rules** (`PricingCalculator`, all amounts PLN, `HALF_UP` to 2 dp)
+
+| Rule | Detail |
+|------|--------|
+| Minutes | `ceil(seconds / 60)`, at least 1 |
+| Minute plan | `oplata_odblokowanie + minuty × cena` of the active `minutowy` price-list entry (0 when none) |
+| Package (`pakiet`, not expired, minutes left) | unlock fee waived; minutes are taken from the package(s) first (soonest expiry first), the rest is billed at the minute rate; `pakiety_uzytkownika.pozostale_minuty` is decremented, `przejazdy.pakiet_id` points at the first package used. `pozostale_minuty = NULL` = unlimited |
+| Subscription (`abonament`, not expired) | unlock fee waived; 30 free minutes per calendar day (used up first; minutes of the user's rides that ended earlier today, after the purchase, count against them), 10 % off the remaining paid minutes |
+| Both | subscription allowance → package minutes → paid minutes (with the 10 % off) |
+| Out of zone | the end point is not inside any `parkowanie` polygon → `oplataDodatkowa = 20.00` (never discounted) and a separate `kara` transaction |
+
+**Simulation** (no telemetry): distance = `minuty × 0.25` km (≈15 km/h); battery −1 % per 2 started minutes (at least
+1 %, floor 0).
+
+**Effects of `end`** (one transaction, rolled back on any error): `przejazdy` row → `zakonczony` with
+`zakonczenie`, `dystans_km`, `koszt`, `oplata_dodatkowa`, end coordinates; `transakcje`: `przejazd` (negative, the
+ride price, always written – `0` when a package covered everything) and `kara` (−20, only out of zone), both linked by
+`przejazd_id`; `uzytkownicy.saldo` debited by `razem`; package minutes decremented; scooter → `dostepna`, or
+`do_naladowania` when the battery drops below 20 %, with the new battery and coordinates (and `strefa_id` of the
+parking zone it was left in), a `historia_statusow` row, and – below 20 % – an automatic `zadania_serwisowe` task
+`bateria` (priority `sredni`, `wysoki` below 10 %) unless the scooter already has an open (`otwarte`/`w_toku`) one.
+If the balance would end below **−50 zł** the ride still ends and is booked, but its status is `nieoplacony`.
+
+```bash
+curl -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"szerokosc":52.25,"dlugosc":21.0}' http://localhost:8080/scootify/api/rides/7/end
+```
 
 ## My account – `/api/me/*`
 
@@ -555,9 +634,130 @@ The scooter of the caller's most recent ride (cancelled rides are ignored) – a
 
 ## Admin – fleet
 
-<!-- Filled by #30. Replace this comment with the section; keep other sections untouched. -->
+All endpoints require the `administrator` role (`401` anonymous, `403` other roles). Non-GET calls need the CSRF
+header and `Content-Type: application/json`.
 
-_Not implemented yet._
+### `GET /api/admin/scooters`
+
+The catalog for the admin panel: **all** statuses (reservations of any user included, an expired reservation is shown
+as `dostepna`), with extra columns. Accepts every filter of [`GET /api/scooters`](#get-apiscooters) (`status`,
+`bateriaOd`, `bateriaDo`, `strefa`, `model`, `lat`/`lng`/`promien`, bounding box, `sort`, `strona`, `liczba`) with one
+difference: **`q`** is a case-insensitive *substring* of `kodQr` **or** `numerSeryjny` (max 50 chars, `%`/`_` literal).
+
+Item = catalog `Scooter` + `numerSeryjny`, `dataZakupu` (`yyyy-MM-dd`), `online`, `ostatniPrzejazd` (start of the
+latest non-cancelled ride, ISO time, or `null`), `otwarteZgloszenia` (fault reports not yet `rozwiazane`).
+
+```json
+{ "elementy": [ { "id": 7, "kodQr": "SC-0007", "status": "w_serwisie", "bateria": 12,
+    "szerokosc": 52.2297, "dlugosc": 21.0122, "zasiegKm": 3.6,
+    "model": { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4", "maxPredkosc": 25 },
+    "strefa": { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" },
+    "numerSeryjny": "XM-2024-0007", "dataZakupu": "2024-05-01", "online": true,
+    "ostatniPrzejazd": "2025-03-04T10:00:00", "otwarteZgloszenia": 1, "odleglosc": null } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+- `400 WALIDACJA` – invalid filter (`pola` lists the parameters).
+
+### `GET /api/admin/scooters/{id}`
+
+One scooter in the shape above. `404` for an unknown id.
+
+### `POST /api/admin/scooters`
+
+Request:
+
+```json
+{ "kodQr": "SC-0042", "modelId": 1, "numerSeryjny": "XM-2024-0042", "dataZakupu": "2024-05-01",
+  "strefaId": 1, "bateria": 80, "szerokosc": 52.2297, "dlugosc": 21.0122, "status": "dostepna" }
+```
+
+| Field | Rules |
+|---|---|
+| `kodQr` | optional; letters, digits, `-`, `_`, ≤ 32 chars. Omitted → next `SC-NNNN` (highest numeric suffix of existing `SC-<digits>` codes + 1, 4 digits, generated inside the insert transaction) |
+| `modelId`, `strefaId` | required, must exist |
+| `numerSeryjny` | required, ≤ 64 chars |
+| `dataZakupu` | required, `yyyy-MM-dd`, not in the future |
+| `bateria` | required, 0–100 |
+| `szerokosc`, `dlugosc` | required, −90..90 / −180..180 |
+| `status` | optional, default `dostepna`; only `dostepna`, `do_naladowania`, `w_serwisie` (`w_uzyciu` and `zarezerwowana` need a user/ride) |
+
+- `201` – the created scooter; a `historia_statusow` row (`null → status`, note "Dodanie hulajnogi") is written.
+- `400 WALIDACJA` – `pola` names every invalid field (unknown `modelId`/`strefaId` included).
+- `409 KONFLIKT` – code or serial already used (code compared case-insensitively); `pola` has `kodQr` and/or
+  `numerSeryjny`.
+
+### `PUT /api/admin/scooters/{id}`
+
+Full update, same body and validation as `POST`, except that an omitted `kodQr` keeps the current code. The status is
+**not** changed here: a `status` that differs from the current one → `400` (`pola.status`); use the endpoint below.
+`200` – updated scooter; `400`, `404`, `409` as above (a scooter's own code/serial never clash with itself).
+
+### `DELETE /api/admin/scooters/{id}`
+
+- `204` – deleted (its status history goes with it).
+- `404` – unknown id.
+- `409 KONFLIKT` – the scooter is `w_uzyciu` or has an active ride; **or** it has any historical rides
+  (*"Hulajnoga ma historię przejazdów – zmień status na W serwisie zamiast usuwać."*, rides are `RESTRICT` by FK);
+  **or** fault reports / service tasks still reference it. Nothing is deleted in these cases.
+
+### `PATCH /api/admin/scooters/{id}/status`
+
+Request `{ "status": "w_serwisie", "notatka": "Wymiana hamulca" }` (`notatka` optional, ≤ 500 chars). Allowed
+changes (`service/StatusTransitions`, reused by the service endpoints):
+
+| From | To |
+|---|---|
+| `dostepna` | `zarezerwowana`, `w_uzyciu`, `do_naladowania`, `w_serwisie` |
+| `w_uzyciu` | `dostepna`, `do_naladowania` |
+| `do_naladowania` | `dostepna`, `w_serwisie` |
+| `w_serwisie` | `dostepna`, `do_naladowania` |
+| `zarezerwowana` | `dostepna`, `w_uzyciu` |
+
+An expired reservation counts as `dostepna`. On top of the table, an **administrator** cannot set by hand
+`w_uzyciu` (only starting a ride does) or `zarezerwowana` (needs a client), and cannot move a scooter that has an
+active ride. Leaving `zarezerwowana` clears the reservation.
+
+- `200` – the updated scooter; a `historia_statusow` row (`encja = 'hulajnoga'`, `zmienil_id` = the admin, `notatka`) is written
+  in the same transaction.
+- `400 WALIDACJA` – missing/unknown `status`, `notatka` too long.
+- `404` – unknown id.
+- `409 KONFLIKT` – same status, transition not allowed, manual `w_uzyciu`/`zarezerwowana`, active ride, or the status
+  changed concurrently.
+
+### `GET /api/admin/scooters/{id}/history`
+
+Status history, newest first (`zmieniono` desc), paged (`strona`, `liczba`). `404` for an unknown id.
+
+```json
+{ "elementy": [ { "id": 31, "zStatusu": "dostepna", "naStatus": "w_serwisie",
+    "zmienil": { "id": 1, "login": "admin" }, "notatka": "Wymiana hamulca", "zmieniono": "2025-03-04T10:00:00" } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+`zStatusu` is `null` for the creation entry; `zmienil` is `null` when the author is unknown.
+
+### `GET /api/admin/models`, `GET /api/admin/zones`
+
+Lookups for the scooter form; plain arrays.
+
+```json
+[ { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4", "maxPredkosc": 25, "zasiegKm": 30 } ]
+```
+
+Models are ordered by manufacturer and name.
+
+```json
+[ { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" } ]
+```
+
+Zones are ordered by name (polygons: `GET /api/zones`). Zone management is documented under *Admin – pricing & zones*.
+
+```bash
+curl -b cookies.txt 'http://localhost:8080/scootify/api/admin/scooters?q=XM-2024&status=dostepna'
+curl -b cookies.txt -X PATCH -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"status":"w_serwisie","notatka":"Wymiana hamulca"}' http://localhost:8080/scootify/api/admin/scooters/7/status
+```
 
 ## Admin – dashboard & rentals
 
@@ -627,9 +827,79 @@ W-000123;Anna Nowak;anna@example.com;SC-002;2026-05-04T09:00:00;1800;17,50;nieop
 
 ## Admin – users
 
-<!-- Filled by #33. Replace this comment with the section; keep other sections untouched. -->
+All endpoints below require the `administrator` role (`401 NIEZALOGOWANY` when logged out, `403 BRAK_UPRAWNIEN` for
+other roles, also on writes without `X-Requested-With`). `rola` is `klient | serwisant | administrator`.
+Passwords and salts are never returned.
 
-_Not implemented yet._
+Safety rules (enforced in one database transaction, so concurrent requests cannot break them):
+
+- nobody blocks, demotes or deletes **their own** account → `409 OPERACJA_NA_SOBIE`;
+- the **last active administrator** (not blocked, role `administrator`) cannot be blocked, demoted or deleted → `409 KONFLIKT`;
+- a user with a **running ride** (`aktywny` / `wstrzymany`) cannot be blocked → `409 KONFLIKT`;
+- blocking releases the user's reserved scooters (status `dostepna`, with a `historia_statusow` row);
+- a blocked user gets `403` on every request except logout; a role change applies on the user's **next request**.
+
+### `GET /api/admin/users?q=&rola=&zablokowany=&strona=&liczba=`
+
+Paged list. All params optional:
+
+| param | meaning |
+|---|---|
+| `q` | case-insensitive substring of name, login, e-mail or phone (≤ 100 chars). Works for Polish letters (`ŁUKASZ` finds `Łukasz`); `%` and `_` are literal characters |
+| `rola` | `klient`, `serwisant` or `administrator` |
+| `zablokowany` | `true` or `false` |
+| `strona`, `liczba` | standard pagination |
+
+- `200` – `Page<AdminUser>`; ordered by id. `liczbaPrzejazdow` is the number of rides, `ostatniPrzejazd` the start of
+  the latest ride (`null` if none).
+- `400 WALIDACJA` – invalid `rola`, `zablokowany`, `q` or pagination (details in `pola`).
+
+```json
+{ "elementy": [ { "id": 9, "login": "anna@example.com", "imieNazwisko": "Anna Nowak", "email": "anna@example.com",
+                  "telefon": "+48 500 100 200", "rola": "klient", "saldo": 12.5, "zablokowany": false,
+                  "utworzono": "2026-03-01T10:00:00", "liczbaPrzejazdow": 4,
+                  "ostatniPrzejazd": "2026-05-04T09:00:00" } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+### `GET /api/admin/users/{id}`
+
+- `200` – the `AdminUser` fields plus `przejazdy` (last 10 rides: `id, rozpoczecie, zakonczenie, status, koszt,
+  hulajnoga {id, kodQr}`) and `transakcje` (`liczba`, `suma` = sum of signed amounts, `ostatnia` = latest time).
+- `404 NIE_ZNALEZIONO` – unknown id (or not a number).
+
+### `POST /api/admin/users`
+
+Body: `{ "imieNazwisko", "email", "telefon", "haslo", "rola" }`. Same rules as registration: name 3–80 characters,
+valid e-mail (≤ 120), phone 9–15 digits (optional `+`), password 12–128 characters. The account is created like a
+registered one: `login` is the e-mail in lower case, so it can log in with its e-mail. Balance 0.
+
+- `201` – the created `AdminUser` (with `liczbaPrzejazdow: 0`, `ostatniPrzejazd: null`).
+- `400 WALIDACJA` – invalid fields (`pola`); a field of the wrong JSON type is also reported in `pola`.
+- `409 KONFLIKT` – e-mail already used (`pola.email`).
+
+```json
+{ "imieNazwisko": "Piotr Serwis", "email": "piotr@example.com", "telefon": "+48 600 700 800",
+  "haslo": "correct-horse-battery", "rola": "serwisant" }
+```
+
+### `PATCH /api/admin/users/{id}`
+
+Body: any of `{ "zablokowany": true|false, "rola": "klient"|"serwisant"|"administrator" }`; at least one field.
+
+- `200` – the updated `AdminUser`.
+- `400 WALIDACJA` – no field, wrong JSON type, or unknown role (`pola`).
+- `404 NIE_ZNALEZIONO` – unknown id.
+- `409 OPERACJA_NA_SOBIE` – own account (block or demotion).
+- `409 KONFLIKT` – last active administrator, or blocking a user with a running ride.
+
+### `DELETE /api/admin/users/{id}`
+
+- `204` – deleted.
+- `404 NIE_ZNALEZIONO` – unknown id.
+- `409 OPERACJA_NA_SOBIE` – own account.
+- `409 KONFLIKT` – last active administrator, or the account has any history (rides, transactions, reports, tasks,
+  reservations, status history): `"Użytkownik ma historię – zablokuj konto zamiast usuwać."` Block the account instead.
 
 ## Admin – pricing & zones
 
