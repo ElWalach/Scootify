@@ -94,7 +94,8 @@ frontend/src/
   routes.tsx
 ```
 
-- **Routes** (from the spec): public `/`, `/cennik`, `/mapa`, `/pomoc`, `/logowanie`, `/rejestracja`;
+- **Routes**: one line per screen in `src/routes.tsx` (`[path, title, element?]`); a feature PR wires its page by
+  adding the element to its own line only. Route list (from the spec): public `/`, `/cennik`, `/mapa`, `/pomoc`, `/logowanie`, `/rejestracja`;
   client `/app/*`; service `/serwis/*`; admin `/admin/*`. Guards redirect by role (`RequireRole`).
 - UI copy is **Polish**, addressing the user with "Ty"; code, comments and commits in English.
 - Styling only through Tailwind tokens from `docs/design/tokens.md` – no raw hex in components.

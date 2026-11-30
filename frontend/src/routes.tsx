@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import type { Rola } from './api/types'
 import { Placeholder } from './components/Placeholder'
 import { RequireRole } from './components/RequireRole'
@@ -10,11 +11,15 @@ import { ServiceLayout } from './layouts/ServiceLayout'
 import { HomePage } from './features/guest/HomePage'
 import { NotFound } from './pages/NotFound'
 
-/** `[path, title]` pairs; `path` is relative to the layout's prefix (`''` = index). */
-type Screen = readonly [path: string, title: string]
+/**
+ * One line per screen: `[path, title, element?]`. `path` is relative to the layout prefix (`''` = index).
+ * Without `element` the screen renders a "Wkrótce" placeholder. Feature tickets wire their page by adding the
+ * element to THEIR line only – this keeps parallel PRs from conflicting in this file.
+ */
+type Screen = readonly [path: string, title: string, element?: ReactNode]
 
 const PUBLIC: Screen[] = [
-  ['', 'Strona główna'],
+  ['', 'Strona główna', <HomePage />],
   ['cennik', 'Cennik'],
   ['mapa', 'Mapa poglądowa'],
   ['pomoc', 'Pomoc'],
@@ -25,6 +30,7 @@ const PUBLIC: Screen[] = [
 const CLIENT: Screen[] = [
   ['', 'Mapa'],
   ['hulajnoga/:id', 'Szczegóły hulajnogi'],
+  ['odblokuj', 'Odblokuj hulajnogę'],
   ['odblokuj/:id', 'Odblokowywanie'],
   ['przejazd', 'Aktywny przejazd'],
   ['przejazdy', 'Historia przejazdów'],
@@ -40,11 +46,13 @@ const SERVICE: Screen[] = [
   ['skanuj', 'Skaner QR'],
   ['naprawy', 'Naprawy'],
   ['naprawy/:id', 'Diagnostyka i naprawa'],
+  ['relokacja/:id', 'Relokacja'],
 ]
 
 const ADMIN: Screen[] = [
   ['', 'Dashboard'],
   ['flota', 'Flota'],
+  ['flota/nowa', 'Nowa hulajnoga'],
   ['flota/:id', 'Edycja hulajnogi'],
   ['wypozyczenia', 'Wypożyczenia'],
   ['zgloszenia', 'Zgłoszenia awarii'],
@@ -54,11 +62,10 @@ const ADMIN: Screen[] = [
 ]
 
 const children = (screens: Screen[]): RouteObject[] =>
-  screens.map(([path, title]) =>
-    path === ''
-      ? { index: true, element: <Placeholder title={title} /> }
-      : { path, element: <Placeholder title={title} /> },
-  )
+  screens.map(([path, title, element]) => {
+    const el = element ?? <Placeholder title={title} />
+    return path === '' ? { index: true, element: el } : { path, element: el }
+  })
 
 const guarded = (roles: Rola[], layout: React.ReactNode) => (
   <RequireRole roles={roles}>{layout}</RequireRole>
@@ -68,7 +75,7 @@ export const routes: RouteObject[] = [
   {
     path: '/',
     element: <PublicLayout />,
-    children: [{ index: true, element: <HomePage /> }, ...children(PUBLIC).filter((r) => !r.index)],
+    children: children(PUBLIC),
   },
   {
     path: '/app',
