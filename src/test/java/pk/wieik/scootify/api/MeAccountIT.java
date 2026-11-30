@@ -148,14 +148,30 @@ class MeAccountIT {
     @Test
     void anonymousIsRejectedAndUnknownPathsAre404() throws Exception {
         HttpClient anon = HttpClient.newHttpClient();
-        for (String path : new String[] {"/api/me/wallet", "/api/me/rides", "/api/me/transactions"}) {
+        for (String path : new String[] {"/api/me", "/api/me/wallet", "/api/me/rides", "/api/me/transactions"}) {
             assertEquals(401, call(anon, "GET", path, null).statusCode(), path);
         }
         Client c = register();
         assertEquals(404, get(c, "/api/me/nothing").statusCode());
         assertEquals(405, send(c, "POST", "/api/me/rides", Map.of()).statusCode());
         assertEquals(405, get(c, "/api/me/password").statusCode());
-        assertEquals(405, get(c, "/api/me").statusCode());
+        assertEquals(405, send(c, "DELETE", "/api/me", Map.of()).statusCode());
+    }
+
+    @Test
+    void profileReadReturnsTheUserAndTheNotificationFlag() throws Exception {
+        Client c = register();
+        HttpResponse<String> res = get(c, "/api/me");
+        assertEquals(200, res.statusCode(), res.body());
+        JsonObject user = json(res);
+        assertEquals(c.email(), user.get("email").getAsString());
+        assertEquals("Jan Kowalski", user.get("imieNazwisko").getAsString());
+        assertEquals("klient", user.get("rola").getAsString());
+        assertTrue(user.get("powiadomienia").getAsBoolean(), "database default is on");
+        assertFalse(user.has("haslo"));
+
+        assertEquals(200, send(c, "PATCH", "/api/me", Map.of("powiadomienia", false)).statusCode());
+        assertFalse(json(get(c, "/api/me")).get("powiadomienia").getAsBoolean(), "flag survives a fresh read");
     }
 
     // ---- ride history -----------------------------------------------------------------------------------------
