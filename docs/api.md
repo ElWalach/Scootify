@@ -522,6 +522,14 @@ negative for money out.
   "strona": 1, "liczba": 20, "razem": 12 }
 ```
 
+### `GET /api/me`
+
+The logged-in user's profile, same shape as the `PATCH /api/me` answer: the `User` object (see Auth) plus
+`"powiadomienia": true|false`. Use it to show the saved notification switch after a page load.
+
+- `200` – the profile object.
+- `401 NIEZALOGOWANY` – no valid session.
+
 ### `PATCH /api/me`
 
 Partial profile update; send any of `imieNazwisko`, `email`, `telefon`, `powiadomienia` (boolean, e-mail/push
@@ -856,10 +864,13 @@ Lookups for the scooter form; plain arrays.
 Models are ordered by manufacturer and name.
 
 ```json
-[ { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" } ]
+[ { "id": 1, "nazwa": "Centrum", "typ": "parkowanie",
+    "wielokat": [[51.11, 17.03], [51.12, 17.04], [51.11, 17.05]], "liczbaHulajnog": 3 } ]
 ```
 
-Zones are ordered by name (polygons: `GET /api/zones`). Zone management is documented under *Admin – pricing & zones*.
+Zones are ordered by name. Each element has the fields `id`, `nazwa`, `typ` (unchanged for the form) plus `wielokat`
+and `liczbaHulajnog`, the same as `GET /api/zones`. Zone create, update and delete are documented under
+*Admin – pricing & zones*.
 
 ```bash
 curl -b cookies.txt 'http://localhost:8080/scootify/api/admin/scooters?q=XM-2024&status=dostepna'
@@ -1011,9 +1022,92 @@ Body: any of `{ "zablokowany": true|false, "rola": "klient"|"serwisant"|"adminis
 
 ## Admin – pricing & zones
 
-<!-- Filled by #34. Replace this comment with the section; keep other sections untouched. -->
+All endpoints below require the `administrator` role (`401 NIEZALOGOWANY` when logged out, `403 BRAK_UPRAWNIEN` for
+other roles, also on writes without `X-Requested-With`). Validation errors are `400 WALIDACJA` with the field in
+`pola`; a JSON field of the wrong type is reported the same way.
 
-_Not implemented yet._
+### Pricing – `/api/admin/pricing`
+
+`typ` is `minutowy` (price per minute), `pakiet` (minutes valid for `waznoscDni` days) or `abonament` (valid for
+`waznoscDni` days). Fields that do not apply to the type must be `null`.
+
+| field | rule |
+|---|---|
+| `nazwa` | required, 1–80 characters (trimmed) |
+| `typ` | required: `minutowy`, `pakiet`, `abonament` |
+| `cena` | required, number 0–10 000, at most 2 decimal places (`minutowy`: price per minute) |
+| `oplataOdblokowanie` | optional, default `0`; number 0–10 000, at most 2 decimal places |
+| `minuty` | `pakiet` only: required, integer 1–100 000; `null` for other types |
+| `waznoscDni` | `pakiet` and `abonament`: required, integer 1–3 650; `null` for `minutowy` |
+| `opis` | optional, up to 500 characters; `null` or blank = none |
+| `cechy` | optional list of up to 10 texts, each 1–120 characters; default `[]` |
+| `wyrozniony` | optional, default `false`; only one entry can be featured |
+| `aktywny` | optional, default `true` |
+| `kolejnosc` | optional integer 0–1000, default `0` (display order) |
+
+- `GET /api/admin/pricing` – `200`, array of all entries (inactive included) ordered by `kolejnosc`, `id`.
+- `POST /api/admin/pricing` – body with the fields above; `201` + the created entry.
+- `PUT /api/admin/pricing/{id}` – full update with the same body (omitted optional fields take their defaults);
+  `200` + the entry.
+- `PATCH /api/admin/pricing/{id}` – body `{ "aktywny": true|false }` (required); `200` + the entry.
+- No `DELETE`: `405 METODA_NIEDOZWOLONA`. Unknown or non-numeric id: `404 NIE_ZNALEZIONO`.
+
+Entry shape:
+
+```json
+{ "id": 2, "nazwa": "Pakiet 60", "typ": "pakiet", "cena": 25.0, "oplataOdblokowanie": 0.0,
+  "minuty": 60, "waznoscDni": 30, "opis": null, "cechy": ["Bez zobowiązań"], "wyrozniony": true,
+  "aktywny": true, "kolejnosc": 1 }
+```
+
+Rules (checked in the same database transaction as the write):
+
+- **One featured entry.** Setting `wyrozniony: true` on an entry clears it on all others.
+- **Last active minute tariff.** Without an active `minutowy` entry rides would be free, so deactivating the last
+  active `minutowy` entry (or changing its type) → `409 KONFLIKT` (`pola.aktywny` or `pola.typ`). Several active
+  `minutowy` entries are allowed; the public settlement uses the first one in `kolejnosc` order.
+- **Type after a purchase.** Changing `typ` of an entry that a customer has already bought (a row in
+  `pakiety_uzytkownika`) → `409 KONFLIKT` (`pola.typ`). Other fields can still change.
+
+```bash
+curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"nazwa":"Pakiet 60","typ":"pakiet","cena":25,"minuty":60,"waznoscDni":30,"wyrozniony":true}' \
+  http://localhost:8080/scootify/api/admin/pricing
+```
+
+### Zones – `/api/admin/zones`
+
+Zone `typ` is `parkowanie`, `popyt` or `obszar`. `wielokat` is the polygon as a list of `[lat, lng]` pairs
+(`lat` −90…90, `lng` −180…180, finite numbers): 3 to 200 points, at least 3 different points, and a non-zero area
+(points on one straight line are refused). A closing repeat of the first point is allowed.
+
+| field | rule |
+|---|---|
+| `nazwa` | required, 1–100 characters (trimmed), unique (another zone with the same name → `409 KONFLIKT`, `pola.nazwa`) |
+| `typ` | required: `parkowanie`, `popyt`, `obszar` |
+| `wielokat` | required, rules above |
+
+- `GET /api/admin/zones` – the lookup used by the scooter form (see *Admin – fleet*); `200`, array ordered by name.
+- `POST /api/admin/zones` – `201` + the created zone.
+- `PUT /api/admin/zones/{id}` – full update, `200` + the zone.
+- `DELETE /api/admin/zones/{id}` – `204`. Refused with `409 KONFLIKT` while any scooter is assigned to the zone or
+  any service task (any status) targets it; `404` for an unknown id.
+
+Zone shape (also used by the public `GET /api/zones`):
+
+```json
+{ "id": 4, "nazwa": "Rynek", "typ": "obszar",
+  "wielokat": [[51.11, 17.03], [51.12, 17.04], [51.11, 17.05]], "liczbaHulajnog": 0 }
+```
+
+`liczbaHulajnog` is computed; it is `0` for a new zone. A zone created or changed here appears in `GET /api/zones`
+at once.
+
+```bash
+curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"nazwa":"Rynek","typ":"obszar","wielokat":[[51.11,17.03],[51.12,17.04],[51.11,17.05]]}' \
+  http://localhost:8080/scootify/api/admin/zones
+```
 
 ## Service – tasks & map
 

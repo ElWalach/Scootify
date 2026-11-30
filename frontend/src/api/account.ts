@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { QueryClient } from '@tanstack/react-query'
 import { meKey } from './auth'
 import { apiFetch } from './client'
-import type { BuyPackageResponse, Page, Transaction, Wallet } from './types'
+import type { BuyPackageResponse, Page, Transaction, User, Wallet } from './types'
 
 /**
  * Hooks for `/api/me/*` (docs/api.md "My account"), one section per area: Wallet, then (added by later tickets)
@@ -67,5 +67,59 @@ export function useTransactions() {
       }),
     getNextPageParam: (last) =>
       last.strona * last.liczba < last.razem ? last.strona + 1 : undefined,
+  })
+}
+
+// ── Profile & password ──
+
+/**
+ * `GET /api/me` and the `PATCH /api/me` answer: the `User` plus `powiadomienia`. The flag lives in its own
+ * `['profile']` cache, not in the `me` cache: `me` is the session user, `profile` is the account settings.
+ * The key does not start with `'me'`, so `clearSession` (auth.ts) drops it on logout.
+ */
+export type Profile = User & { powiadomienia: boolean }
+
+export const profileKey = ['profile'] as const
+
+/** `GET /api/me` → `Profile`. Errors: 401 NIEZALOGOWANY. The notification switch waits for this query. */
+export function useProfile() {
+  return useQuery({
+    queryKey: profileKey,
+    queryFn: ({ signal }) => apiFetch<Profile>('/me', { signal }),
+  })
+}
+
+/** `PATCH /api/me` body: any subset of the profile fields. */
+export type ProfileUpdate = {
+  imieNazwisko?: string
+  email?: string
+  telefon?: string
+  powiadomienia?: boolean
+}
+
+/** `POST /api/me/password` body. */
+export type PasswordChange = { obecne: string; nowe: string; nowe2: string }
+
+/**
+ * `PATCH /api/me` → `Profile`. On success both caches are updated: `profile` (settings incl. the flag) and `me`
+ * (the session user, without the flag). Errors: 400 WALIDACJA (`pola`), 409 KONFLIKT (`pola.email`).
+ */
+export function useUpdateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ProfileUpdate) => apiFetch<Profile>('/me', { method: 'PATCH', body }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Profile>(profileKey, updated)
+      const { powiadomienia, ...user } = updated
+      void powiadomienia // the flag stays out of the session user
+      queryClient.setQueryData<User | null>(meKey, (old) => (old ? { ...old, ...user } : old))
+    },
+  })
+}
+
+/** `POST /api/me/password` (204). Errors: 400 WALIDACJA (`pola.obecne|nowe|nowe2`), 429 ZA_DUZO_ZAPYTAN. */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: PasswordChange) => apiFetch<void>('/me/password', { method: 'POST', body }),
   })
 }

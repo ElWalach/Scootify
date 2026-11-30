@@ -61,7 +61,7 @@ const CLIENT: Screen[] = [
   ['przejazd', 'Aktywny przejazd'],
   ['przejazdy', 'Historia przejazdów', page(() => import('./features/client/RideHistoryPage'))],
   ['portfel', 'Portfel', page(() => import('./features/client/WalletPage'))],
-  ['profil', 'Profil'],
+  ['profil', 'Profil', page(() => import('./features/client/ProfilePage'))],
   ['zglos-usterke', 'Zgłoś usterkę', page(() => import('./features/client/ReportFaultPage'))],
   ['zgloszenia', 'Moje zgłoszenia', page(() => import('./features/client/MyReportsPage'))],
 ]

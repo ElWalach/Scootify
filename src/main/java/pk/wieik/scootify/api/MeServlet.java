@@ -37,6 +37,7 @@ public class MeServlet extends ApiServlet {
     protected void handleGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         int userId = Sessions.requireUser(req).id();
         switch (route(req)) {
+            case "" -> Json.write(resp, 200, profile(userId));
             case "rides" -> Json.write(resp, 200, rides.history(userId, req.getParameter("okres"), PageRequest.from(req)));
             case "wallet" -> Json.write(resp, 200, wallet.wallet(userId));
             case "transactions" -> Json.write(resp, 200, wallet.transactions(userId, PageRequest.from(req)));
@@ -65,10 +66,15 @@ public class MeServlet extends ApiServlet {
         int userId = Sessions.requireUser(req).id();
         if (!route(req).isEmpty()) throw ApiException.metodaNiedozwolona();
         account.updateProfile(userId, Json.read(req, ProfileRequest.class));
+        Json.write(resp, 200, profile(userId));
+    }
+
+    /** {@code GET /api/me} and the answer of {@code PATCH /api/me}: the {@code User} object plus {@code powiadomienia}. */
+    private ProfileDto profile(int userId) throws Exception {
         UserAccount a = users.findById(userId).orElseThrow(ApiException::niezalogowany);
         Profile p = profiles.findProfile(userId).orElseThrow(ApiException::niezalogowany);
-        Json.write(resp, 200, new ProfileDto(a.id(), a.login(), a.imieNazwisko(), a.email(), a.telefon(),
-                CurrentUser.rolaFor(a.uprawnienia()), a.saldo(), a.zablokowany(), a.utworzono(), p.powiadomienia()));
+        return new ProfileDto(a.id(), a.login(), a.imieNazwisko(), a.email(), a.telefon(),
+                CurrentUser.rolaFor(a.uprawnienia()), a.saldo(), a.zablokowany(), a.utworzono(), p.powiadomienia());
     }
 
     private static final List<String> KNOWN = List.of("", "rides", "wallet", "wallet/topup", "wallet/packages",
