@@ -624,6 +624,122 @@ The scooter of the caller's most recent ride (cancelled rides are ignored) – a
 - `200` – `{ "id": 6, "kodQr": "SC-006" }`
 - `204` – the user has not ridden yet.
 
+### `GET /api/reports` – staff listing
+
+Administrator and `serwisant` only (`401` anonymous, `403 BRAK_UPRAWNIEN` for `klient`).
+
+Query (all optional, a blank value counts as absent):
+
+| param | meaning |
+|---|---|
+| `status` | `nowe` \| `przypisane` \| `w_naprawie` \| `rozwiazane` (exactly these spellings) |
+| `priorytet` | `niski` \| `sredni` \| `wysoki` \| `pilne` |
+| `hulajnoga` | scooter id (positive integer) |
+| `przypisany` | assignee's user id (positive integer) |
+| `strona`, `liczba` | standard pagination; newest report first |
+
+- `200` – `Page<AdminReport>`. Each item has the `Report` fields, with names instead of ids:
+  `zglaszajacy: { id, imieNazwisko }`, `przypisany: { id, imieNazwisko } | null`, and `zdjecie` as the URL
+  `/api/uploads/{name}` (or `null`).
+- `400 WALIDACJA` – an invalid filter value (`pola` names `status`, `priorytet`, `hulajnoga` or `przypisany`).
+
+```json
+{ "elementy": [ { "id": 7, "hulajnoga": { "id": 1, "kodQr": "SC-001" }, "kategoria": "opona", "opis": "Przebita dętka",
+                  "niezdatna": true, "priorytet": "wysoki", "status": "przypisane",
+                  "zglaszajacy": { "id": 9, "imieNazwisko": "Anna Nowak" },
+                  "przypisany": { "id": 14, "imieNazwisko": "Piotr Serwis" }, "zdjecie": null,
+                  "utworzono": "2026-05-04T12:30:00" } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+### `GET /api/reports/{id}` – detail
+
+Same roles as the listing. `200` – the `AdminReport` fields plus `historia`: the status history of the report, oldest
+first, each entry `{ id, zStatusu, naStatus, zmienil: { id, login } | null, notatka, zmieniono }`. Priority changes
+write no history entry; only status changes do. `404 NIE_ZNALEZIONO` for an unknown or non-numeric id.
+
+### `PATCH /api/admin/reports/{id}` – assign, priority, status
+
+Administrator only (`403` for `serwisant`, `401` anonymous). Body: any of
+`{ "przypisanyId": 14, "priorytet": "pilne", "status": "w_naprawie", "notatka": "Wymiana dętki" }`; at least one
+field. Absent means "no change"; an explicit `null` for `przypisanyId`, `priorytet` or `status` is `400`.
+`notatka` (≤ 500 characters, blank = none) is stored in the history entry of a status change and is refused (`400`)
+when the request does not change the status.
+
+**Status machine**: `nowe → przypisane → w_naprawie → rozwiazane`, plus `rozwiazane → przypisane` (reopen).
+Anything else is `409 KONFLIKT`. Setting the current status is `409`. `przypisane` and `w_naprawie` need an assignee
+(`409` otherwise). Assigning a `rozwiazane` report is `409`.
+
+**Order of processing** (one transaction; any failure rolls everything back):
+
+1. Values are checked: `priorytet` and `status` in their lists, `przypisanyId` a positive integer, `notatka` length → `400`.
+2. The report must exist → `404`.
+3. The new assignee must be an existing, unblocked `serwisant` → `400` with `pola.przypisanyId` (administrators,
+   clients, blocked users and unknown ids are refused). Assigning a resolved report → `409`.
+4. The target status: `status` if sent; otherwise `przypisane` when an assignee is sent on a `nowe` report (assigning
+   moves `nowe → przypisane`); otherwise unchanged. Transition and assignee rules are checked here.
+5. Assignee written; open `naprawa` tasks of the report follow it.
+6. Status written, with one `historia_statusow` row (`encja = zgloszenie`). When it becomes `rozwiazane`, the
+   `naprawa` task is closed (`wykonane`) and the scooter is released if it is `w_serwisie` and has no other unresolved
+   report: `do_naladowania` when its battery is below 20 %, otherwise `dostepna` (one `historia_statusow` row for the
+   scooter, note "Zgłoszenie #N rozwiązane"). Scooters in another state (e.g. `w_uzyciu`) are left alone.
+7. Priority written.
+
+Reopening (`rozwiazane → przypisane`) does not reopen the `naprawa` task and does not move the scooter back to service.
+
+Returns `200` with the detail (`GET /api/reports/{id}` shape).
+
+```bash
+curl -b cookies -X PATCH http://localhost:8080/scootify/api/admin/reports/7 \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"przypisanyId":14,"status":"przypisane","notatka":"Pilne"}'
+```
+
+### `GET /api/admin/service-staff`
+
+Administrator only. Active `serwisant` accounts (blocked accounts excluded) for the assignment dropdown. Paged like
+every list.
+
+- `200` – `{ "elementy": [ { "id": 14, "imieNazwisko": "Piotr Serwis", "otwarteZadania": 2, "otwarteZgloszenia": 1 } ], "strona": 1, "liczba": 20, "razem": 1 }`.
+  `otwarteZadania` counts tasks in `otwarte` or `w_toku`; `otwarteZgloszenia` counts reports in `przypisane` or `w_naprawie`.
+
+### `GET /api/admin/tasks?status=&typ=&strona=&liczba=` – service tasks
+
+Administrator only. Paged, newest first. `status`: `otwarte` \| `w_toku` \| `wykonane` \| `anulowane`;
+`typ`: `bateria` \| `naprawa` \| `relokacja` \| `poza_strefa` \| `przeglad`. Invalid values → `400` (`pola`).
+
+- `200` – `Page<AdminTask>`, each item:
+  `{ id, typ, status, priorytet, notatka, utworzono, wykonano, zgloszenieId, hulajnoga: {id, kodQr} | null,
+  strefaDocelowa: {id, nazwa} | null, przypisany: {id, imieNazwisko} | null, hulajnogi: [ {hulajnoga: {id, kodQr}, status} ] }`.
+  `hulajnogi` lists the vehicles of a relocation (`status`: `do_pobrania`, `w_vanie`, `dostarczona`) and is empty for
+  other types. `naprawa` tasks are created by reports (#23) and follow the report's assignee.
+
+### `POST /api/admin/tasks` – manual service task
+
+Administrator only. Body:
+
+```json
+{ "typ": "relokacja", "strefaDocelowaId": 2, "hulajnogaIds": [3, 4], "priorytet": "wysoki", "notatka": "Do parkingu", "przypisanyId": 14 }
+```
+
+| field | rule |
+|---|---|
+| `typ` | required: `bateria`, `relokacja`, `poza_strefa` or `przeglad`. `naprawa` is refused: repair tasks come from reports |
+| `priorytet` | required: `niski` \| `sredni` \| `wysoki` \| `pilne` |
+| `hulajnogaId` | not `relokacja`: required, must exist. For `relokacja`: must be absent |
+| `hulajnogaIds` | `relokacja` only: required, 1–50 distinct existing scooter ids |
+| `strefaDocelowaId` | `relokacja` only: required, must exist |
+| `przypisanyId` | optional; an active `serwisant` (`400` on `pola.przypisanyId` otherwise) |
+| `notatka` | optional, ≤ 500 characters |
+
+Integers must be JSON numbers (strings and fractions are `400`). A relocation writes the `zadania_serwisowe` row and one
+`relokacje_pojazdy` row per scooter (`status: do_pobrania`) in one transaction: an unknown scooter id in the list rolls
+back the whole task.
+
+- `201` – the created `AdminTask` (shape above).
+- `400 WALIDACJA` – invalid or missing fields, unknown scooter, zone or assignee (`pola` names the field).
+- `401` / `403` – anonymous / not an administrator.
+
 ## Admin – fleet
 
 All endpoints require the `administrator` role (`401` anonymous, `403` other roles). Non-GET calls need the CSRF

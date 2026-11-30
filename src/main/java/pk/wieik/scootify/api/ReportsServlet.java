@@ -16,13 +16,29 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * {@code POST /api/reports} (JSON) and {@code POST /api/reports/{id}/photo} (multipart {@code zdjecie}).
- * The admin listing ({@code GET /api/reports}) belongs to a later ticket.
+ * {@code POST /api/reports} (JSON), {@code POST /api/reports/{id}/photo} (multipart {@code zdjecie}), and for
+ * administrators and serwisants the staff listing {@code GET /api/reports} and {@code GET /api/reports/{id}}.
+ * {@link ApiSecurityFilter} does not guard {@code /api/reports}, so the GET role checks are made here.
  */
 @WebServlet({"/api/reports", "/api/reports/*"})
 @MultipartConfig(maxFileSize = UploadStore.MAX_BYTES, maxRequestSize = UploadStore.MAX_BYTES + 512 * 1024)
 public class ReportsServlet extends ApiServlet {
     private final ReportService reports = new ReportService();
+
+    @Override
+    protected void handleGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        CurrentUser user = Sessions.requireUser(req);
+        if (!user.isService()) throw ApiException.brakUprawnien();
+        List<String> segments = pathSegments(req);
+        if (segments.isEmpty()) {
+            Json.write(resp, 200, reports.list(user, req.getParameter("status"), req.getParameter("priorytet"),
+                    req.getParameter("hulajnoga"), req.getParameter("przypisany"), PageRequest.from(req)));
+        } else if (segments.size() == 1) {
+            Json.write(resp, 200, reports.detail(user, pathInt(segments, 0)));
+        } else {
+            throw ApiException.nieZnaleziono("Nie znaleziono zasobu.");
+        }
+    }
 
     @Override
     protected void handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
