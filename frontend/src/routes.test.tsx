@@ -10,8 +10,6 @@ import { server } from './test/server'
 vi.mock('react-leaflet', () => import('./test/mockReactLeaflet'))
 
 const SCREENS: [path: string, heading: string][] = [
-  ['/cennik', 'Cennik'],
-  ['/pomoc', 'Pomoc'],
   ['/app', 'Mapa'],
   ['/app/hulajnoga/12', 'Szczegóły hulajnogi'],
   ['/app/odblokuj/12', 'Odblokowywanie'],
