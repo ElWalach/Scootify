@@ -77,9 +77,67 @@ curl http://localhost:8080/scootify/api/health
 
 ## Auth – `/api/auth/*`
 
-<!-- Filled by #18. Replace this comment with the section; keep other sections untouched. -->
+Cookie-session endpoints. Every `POST` needs `X-Requested-With: XMLHttpRequest` and `Content-Type: application/json`.
+The session attributes (`userId`, `login`, `uprawnienia`) are the same as in the stage-1 `/logowanie` servlet, so a
+session created here also works there. The password (hash) is never returned.
 
-_Not implemented yet._
+**`User`** object:
+
+```json
+{ "id": 7, "login": "jan@example.com", "imieNazwisko": "Jan Kowalski", "email": "jan@example.com",
+  "telefon": "+48 123 456 789", "rola": "klient", "saldo": 0.0, "zablokowany": false,
+  "utworzono": "2026-03-01T12:00:00" }
+```
+
+`rola` is `"klient" | "serwisant" | "administrator"`. Stage-1 accounts have `imieNazwisko`, `email`, `telefon`,
+`utworzono` = `null`.
+
+### `POST /api/auth/register`
+
+Creates a `klient` (saldo 0, `login` = e-mail) and logs them in (new session, 20 min inactivity).
+
+```json
+{ "imieNazwisko": "Jan Kowalski", "email": "jan@example.com", "telefon": "+48 123 456 789",
+  "haslo": "correct-horse-battery", "haslo2": "correct-horse-battery",
+  "akceptacjaRegulaminu": true, "zgodaMarketing": false }
+```
+
+- `201` + `User`, `Set-Cookie: JSESSIONID=…`.
+- `400 WALIDACJA` with every bad field in `pola`: `imieNazwisko` 3–80 chars; `email` valid format, ≤ 120 chars;
+  `telefon` `^\+?[0-9 ]{9,15}$`; `haslo` 12–128 chars; `haslo2` equal to `haslo`; `akceptacjaRegulaminu` must be `true`.
+- `409 KONFLIKT` with `pola.email` – the e-mail (case-insensitive) is already registered.
+
+### `POST /api/auth/login`
+
+```json
+{ "login": "jan@example.com", "haslo": "correct-horse-battery", "zapamietaj": false }
+```
+
+`login` is the login **or** the e-mail, case-insensitive. The session id is rotated (any previous session is
+invalidated). Inactivity timeout is 20 min, or 14 days with `"zapamietaj": true` – in that case the response also
+carries a second `Set-Cookie: JSESSIONID=…; Expires=<+14 days>` so the cookie survives a browser restart.
+
+- `200` + `User`.
+- `400 WALIDACJA` – `login` or `haslo` missing (`pola`).
+- `401 NIEPRAWIDLOWE_DANE` "Nieprawidłowy login lub hasło." – unknown login or wrong password (same answer for both).
+- `403 KONTO_ZABLOKOWANE` "Twoje konto jest zablokowane. Skontaktuj się z nami." – correct password, blocked account.
+- `429 ZA_DUZO_ZAPYTAN` – 5 failed attempts for the same account within 10 minutes; refused (even with the right
+  password) until the oldest failure is 10 minutes old. In-memory, per server instance, reset on restart and after a
+  successful login. Counted per account (login and e-mail count together), so it can also lock out the real owner.
+
+### `POST /api/auth/logout`
+
+`204`, no body. Idempotent (also without a session); allowed for blocked accounts.
+
+### `GET /api/auth/me`
+
+`200` + `User` (fresh from the database), or `401 NIEZALOGOWANY` without a valid session.
+
+```bash
+curl -i -c jar -X POST http://localhost:8080/scootify/api/auth/login -H 'X-Requested-With: XMLHttpRequest' \
+  -H 'Content-Type: application/json' -d '{"login":"jan@example.com","haslo":"correct-horse-battery"}'
+curl -b jar http://localhost:8080/scootify/api/auth/me
+```
 
 ## Scooter catalog – `/api/scooters`
 
