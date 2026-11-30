@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { server } from '../test/server'
-import { ApiError, apiFetch } from './client'
+import { ApiError, apiFetch, apiUpload } from './client'
 import type { Page } from './types'
 
 describe('apiFetch', () => {
@@ -109,5 +109,46 @@ describe('apiFetch', () => {
   it('maps network failures to ApiError with status 0', async () => {
     server.use(http.get('/api/down', () => HttpResponse.error()))
     await expect(apiFetch('/down')).rejects.toMatchObject({ status: 0, kod: 'SIEC' })
+  })
+})
+
+describe('apiUpload', () => {
+  it('posts multipart with the CSRF header and without a JSON content type', async () => {
+    // Spy on fetch: jsdom's FormData/File cannot be round-tripped through undici + MSW faithfully.
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(HttpResponse.json({ id: 7 }) as unknown as Response)
+    const form = new FormData()
+    const file = new File(['x'], 'a.png', { type: 'image/png' })
+    form.append('zdjecie', file)
+
+    await expect(apiUpload('/reports/7/photo', form)).resolves.toEqual({ id: 7 })
+
+    const [url, init] = spy.mock.calls[0]
+    expect(url).toBe('/api/reports/7/photo')
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', body: form })
+    const headers = init!.headers as Record<string, string>
+    expect(headers['X-Requested-With']).toBe('XMLHttpRequest')
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain('content-type')
+    expect(form.get('zdjecie')).toBe(file)
+    spy.mockRestore()
+  })
+
+  it('parses the error envelope and maps network failures', async () => {
+    server.use(
+      http.post('/api/reports/1/photo', () =>
+        HttpResponse.json(
+          { blad: { kod: 'WALIDACJA', komunikat: 'Plik jest za duży.', pola: { zdjecie: 'x' } } },
+          { status: 400 },
+        ),
+      ),
+      http.post('/api/down', () => HttpResponse.error()),
+    )
+    await expect(apiUpload('/reports/1/photo', new FormData())).rejects.toMatchObject({
+      status: 400,
+      komunikat: 'Plik jest za duży.',
+      pola: { zdjecie: 'x' },
+    })
+    await expect(apiUpload('/down', new FormData())).rejects.toMatchObject({ kod: 'SIEC' })
   })
 })
