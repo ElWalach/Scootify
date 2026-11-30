@@ -3,3 +3,11 @@ target/
 *.iml
 *.db
 out/
+context/
+docs/design/screens/*.png
+.DS_Store
+node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/

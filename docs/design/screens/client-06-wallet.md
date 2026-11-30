@@ -1,0 +1,56 @@
+# Klient / Portfel
+
+Figma node `9:1425` · file `iLVnxh3JAM9x78lWkEBU0W`
+
+Rendered screenshot: [`client-06-wallet.png`](client-06-wallet.png)
+
+Layer outline (`type name [x,y wxh]`, coords relative to parent; quoted lines are text content):
+
+```
+frame Klient / Portfel [2550,240 390x844]
+  instance StatusBar [0,0 390x44]
+  frame Frame [0,44 390x656]
+    frame Frame [20,0 350x44]
+      "Portfel"  [0,8 79x28]
+    frame Frame [20,58 350x150]
+      "Dostępne środki"  [24,24 98x15]
+      "48,20 zł"  [24,47 164x48]
+      instance Badge [24,103 203x23]
+      ellipse Ellipse [220,-40 160x160]
+      ellipse Ellipse [250,-10 100x100]
+    "Doładuj portfel"  [20,222 117x19]
+    frame Frame [20,255 350x48]
+      frame Frame [0,0 82x48]
+        "20 zł"  [23,15 36x18]
+      frame Frame [90,0 82x48]
+        "50 zł"  [22,15 37x18]
+      frame Frame [179,0 82x48]
+        "100 zł"  [18,15 45x18]
+      frame Frame [268,0 82x48]
+        "Inna"  [25,15 32x18]
+    frame Frame [20,317 350x66]
+      frame Frame [15,15 36x36]
+        instance icon/wallet [9,9 18x18]
+      "Visa •••• 4242"  [63,24 108x18]
+      frame Spacer [183,32 98x1]
+      "Zmień"  [293,25 42x16]
+    instance Button [20,397 350x42]
+    "Ostatnie transakcje"  [20,453 148x19]
+    frame Frame [20,486 350x170]
+      frame Frame [5,5 340x54]
+        frame Frame [14,10 124x34]
+          "Przejazd SC-0427"  [0,0 124x17]
+          "Dziś, 08:26"  [0,19 64x15]
+        "−11,25 zł"  [266,18 60x17]
+      frame Frame [5,59 340x52]
+        frame Frame [14,10 88x32]
+          "Doładowanie"  [0,0 88x16]
+          "Wczoraj"  [0,18 45x14]
+        "+50,00 zł"  [260,18 66x17]
+      frame Frame [5,111 340x54]
+        frame Frame [14,10 93x34]
+          "Pakiet 60 min"  [0,0 93x17]
+          "8 lis"  [0,19 23x15]
+        "−29,99 zł"  [261,18 65x17]
+  instance TabBar/Klient [0,764 390x80]
+```
