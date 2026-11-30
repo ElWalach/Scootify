@@ -37,9 +37,12 @@ export function summarizeRides(items: RideHistoryItem[]): RideHistorySummary {
   }
 }
 
-/** Rides of the default account per period. "Ten miesiąc" has rides on two days today and one penalty. */
-export const rideHistoryByPeriod: Record<RidePeriod, RideHistoryItem[]> = {
-  ten_miesiac: [
+/**
+ * Rides of the default account per period, built on each call so "today"/"yesterday" follow the (possibly faked)
+ * clock. "Ten miesiąc" has rides on two days today and one penalty. Dates are fixed for the older rides.
+ */
+export function defaultRidesByPeriod(): Record<RidePeriod, RideHistoryItem[]> {
+  const ten = [
     rideHistoryFixture({
       id: 44,
       rozpoczecie: isoAt(0, '08:12'),
@@ -75,8 +78,8 @@ export const rideHistoryByPeriod: Record<RidePeriod, RideHistoryItem[]> = {
       dokad: 'Nowa Huta',
       hulajnoga: { id: 4, kodQr: 'SC-0872' },
     }),
-  ],
-  poprzedni_miesiac: [
+  ]
+  const previous = [
     rideHistoryFixture({
       id: 30,
       rozpoczecie: '2026-10-21T12:00:00',
@@ -87,18 +90,19 @@ export const rideHistoryByPeriod: Record<RidePeriod, RideHistoryItem[]> = {
       skad: 'Krowodrza',
       dokad: 'Dworzec Główny',
     }),
-  ],
-  wszystkie: [],
+  ]
+  return { ten_miesiac: ten, poprzedni_miesiac: previous, wszystkie: [...ten, ...previous] }
 }
-rideHistoryByPeriod.wszystkie = [
-  ...rideHistoryByPeriod.ten_miesiac,
-  ...rideHistoryByPeriod.poprzedni_miesiac,
-]
 
-/** `n` distinct rides, one per day going back, for pagination tests. */
+/** `n` distinct rides, one per day going back, for pagination tests. Start and end agree with `czasSek`. */
 export const manyRidesFixture = (n: number): RideHistoryItem[] =>
   Array.from({ length: n }, (_, i) =>
-    rideHistoryFixture({ id: 1000 + i, rozpoczecie: isoAt(i + 2, '10:00'), zakonczenie: null }),
+    rideHistoryFixture({
+      id: 1000 + i,
+      rozpoczecie: isoAt(i + 2, '10:00'),
+      zakonczenie: isoAt(i + 2, '10:09'),
+      czasSek: 540,
+    }),
   )
 
 /**
@@ -115,7 +119,7 @@ export const rideHistoryHandler = (
     const strona = Number(url.searchParams.get('strona') ?? 1)
     const liczba = Number(url.searchParams.get('liczba') ?? 20)
     onRequest?.({ okres: url.searchParams.get('okres'), strona, liczba })
-    const all = periods[okres] ?? rideHistoryByPeriod[okres] ?? []
+    const all = periods[okres] ?? defaultRidesByPeriod()[okres] ?? []
     return HttpResponse.json({
       elementy: all.slice((strona - 1) * liczba, strona * liczba),
       strona,

@@ -17,8 +17,9 @@ export function parsePeriod(raw: string | null): RidePeriod {
 /** "11,25 zł" (drops ",00" as in the design: "142 zł"). */
 export const formatAmount = (amount: number) => formatPLN(amount).replace(/,00(?=\s)/, '')
 
-/** Whole minutes, at least 1 for a ride that ran at all: 540 s → "9 min". */
-export function formatMinutes(seconds: number): string {
+/** Whole minutes, at least 1 for a ride that ran at all: 540 s → "9 min"; no end time → "–". */
+export function formatMinutes(seconds: number | null): string {
+  if (seconds === null) return '–'
   return `${Math.max(seconds > 0 ? 1 : 0, Math.round(seconds / 60))} min`
 }
 

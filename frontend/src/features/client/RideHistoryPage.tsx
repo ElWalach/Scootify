@@ -6,7 +6,7 @@ import { DEFAULT_PERIOD, PERIOD_OPTIONS, groupRidesByDay, parsePeriod } from './
 import { RideCard } from './rideHistory/RideCard'
 import { SummaryTiles } from './rideHistory/SummaryTiles'
 
-/** `/app/przejazdy` – summary, period chips and the finished rides grouped by day (spec K-5). */
+/** `/app/przejazdy` – summary, period chips and the finished rides grouped by day (spec K-2). */
 export default function RideHistoryPage() {
   const [params, setParams] = useSearchParams()
   const okres = parsePeriod(params.get('okres'))
@@ -18,6 +18,8 @@ export default function RideHistoryPage() {
   return (
     <div className="flex flex-col gap-6 px-5 pt-6 pb-8">
       <h1 className="text-h2 text-brand">Historia przejazdów</h1>
+
+      {history.data && summary && <SummaryTiles summary={summary} />}
 
       <div role="group" aria-label="Okres" className="flex flex-wrap gap-2">
         {PERIOD_OPTIONS.map((option) => (
@@ -38,7 +40,8 @@ export default function RideHistoryPage() {
           <Spinner size={32} />
         </div>
       )}
-      {history.isError && (
+      {/* A failed next page keeps the loaded rides; only a failed first load replaces the content. */}
+      {history.isError && !history.data && (
         <ErrorState
           message="Nie udało się pobrać historii przejazdów."
           onRetry={() => history.refetch()}
@@ -47,8 +50,6 @@ export default function RideHistoryPage() {
 
       {history.data && summary && (
         <div aria-busy={history.isFetching || undefined} className="flex flex-col gap-6">
-          <SummaryTiles summary={summary} />
-
           {rides.length === 0 ? (
             <EmptyState
               icon={<Bike size={24} />}

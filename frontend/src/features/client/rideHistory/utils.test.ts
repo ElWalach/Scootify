@@ -31,6 +31,10 @@ describe('formatting', () => {
     expect(formatMinutes(0)).toBe('0 min')
   })
 
+  it('shows a dash when the ride has no end time (czasSek null)', () => {
+    expect(formatMinutes(null)).toBe('–')
+  })
+
   it('joins the route and drops a missing end', () => {
     expect(formatRoute('Kazimierz', 'Rynek Główny')).toBe('Kazimierz → Rynek Główny')
     expect(formatRoute('Kazimierz', null)).toBe('Kazimierz')

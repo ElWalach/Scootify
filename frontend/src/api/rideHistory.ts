@@ -12,7 +12,8 @@ export type RideHistoryItem = {
   /** Local time `yyyy-MM-dd'T'HH:mm:ss` (Europe/Warsaw). */
   rozpoczecie: string
   zakonczenie: string | null
-  czasSek: number
+  /** Seconds between start and end; `null` when the ride has no end time (docs/api.md). */
+  czasSek: number | null
   dystansKm: number
   koszt: number
   oplataDodatkowa: number
