@@ -95,30 +95,53 @@ public class AuthService {
     /** Field errors for a registration request, keyed by JSON field name (empty = valid). */
     static Map<String, String> validate(RegisterRequest req) {
         Map<String, String> errors = new LinkedHashMap<>();
-        String name = req.imieNazwisko() == null ? "" : req.imieNazwisko().trim();
-        if (name.length() < 3 || name.length() > 80) {
-            errors.put("imieNazwisko", "Imię i nazwisko musi mieć od 3 do 80 znaków.");
+        putIfError(errors, "imieNazwisko", nameError(req.imieNazwisko()));
+        putIfError(errors, "email", emailError(req.email()));
+        putIfError(errors, "telefon", phoneError(req.telefon()));
+        putIfError(errors, "haslo", passwordError(req.haslo()));
+        if (!(req.haslo() == null ? "" : req.haslo()).equals(req.haslo2())) {
+            errors.put("haslo2", "Hasła nie są takie same.");
         }
-        String email = req.email() == null ? "" : req.email().trim();
-        if (!EMAIL.matcher(email).matches()) {
-            errors.put("email", "Podaj poprawny adres e-mail.");
-        } else if (email.length() > MAX_EMAIL_LENGTH) {
-            errors.put("email", "Adres e-mail może mieć maksymalnie " + MAX_EMAIL_LENGTH + " znaków.");
-        }
-        String phone = req.telefon() == null ? "" : req.telefon().trim();
-        if (!PHONE.matcher(phone).matches()) {
-            errors.put("telefon", "Podaj poprawny numer telefonu (9–15 cyfr, opcjonalnie z „+”).");
-        }
-        String password = req.haslo() == null ? "" : req.haslo();
-        if (password.length() < MIN_PASSWORD_LENGTH) {
-            errors.put("haslo", "Hasło musi mieć co najmniej " + MIN_PASSWORD_LENGTH + " znaków.");
-        } else if (password.length() > MAX_PASSWORD_LENGTH) {
-            errors.put("haslo", "Hasło może mieć maksymalnie " + MAX_PASSWORD_LENGTH + " znaków.");
-        }
-        if (!password.equals(req.haslo2())) errors.put("haslo2", "Hasła nie są takie same.");
         if (!Boolean.TRUE.equals(req.akceptacjaRegulaminu())) {
             errors.put("akceptacjaRegulaminu", "Musisz zaakceptować regulamin.");
         }
         return errors;
+    }
+
+    // Per-field rules shared with profile editing (AccountService); null = valid.
+
+    static String nameError(String value) {
+        String name = value == null ? "" : value.trim();
+        return name.length() < 3 || name.length() > 80 ? "Imię i nazwisko musi mieć od 3 do 80 znaków." : null;
+    }
+
+    static String emailError(String value) {
+        String email = value == null ? "" : value.trim();
+        if (!EMAIL.matcher(email).matches()) return "Podaj poprawny adres e-mail.";
+        if (email.length() > MAX_EMAIL_LENGTH) {
+            return "Adres e-mail może mieć maksymalnie " + MAX_EMAIL_LENGTH + " znaków.";
+        }
+        return null;
+    }
+
+    static String phoneError(String value) {
+        String phone = value == null ? "" : value.trim();
+        return PHONE.matcher(phone).matches() ? null
+                : "Podaj poprawny numer telefonu (9–15 cyfr, opcjonalnie z „+”).";
+    }
+
+    static String passwordError(String value) {
+        String password = value == null ? "" : value;
+        if (password.length() < MIN_PASSWORD_LENGTH) {
+            return "Hasło musi mieć co najmniej " + MIN_PASSWORD_LENGTH + " znaków.";
+        }
+        if (password.length() > MAX_PASSWORD_LENGTH) {
+            return "Hasło może mieć maksymalnie " + MAX_PASSWORD_LENGTH + " znaków.";
+        }
+        return null;
+    }
+
+    private static void putIfError(Map<String, String> errors, String field, String error) {
+        if (error != null) errors.put(field, error);
     }
 }
