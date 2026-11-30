@@ -1,10 +1,13 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { catalogHandlers } from './test/fixtures/catalog'
 import { renderApp } from './test/render'
+import { server } from './test/server'
+
+vi.mock('react-leaflet', () => import('./test/mockReactLeaflet'))
 
 const SCREENS: [path: string, heading: string][] = [
-  ['/', 'Strona główna'],
   ['/cennik', 'Cennik'],
   ['/mapa', 'Mapa poglądowa'],
   ['/pomoc', 'Pomoc'],
@@ -41,6 +44,14 @@ describe('routes', () => {
     expect(screen.getByText('Wkrótce')).toBeInTheDocument()
   })
 
+  it('renders the guest home page at /', () => {
+    server.use(...catalogHandlers)
+    renderApp('/')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Zarządzaj flotą. Jedź dalej.' }),
+    ).toBeInTheDocument()
+  })
+
   it('renders the 404 page for unknown paths, also inside layout prefixes', () => {
     renderApp('/nie-ma-takiej-strony')
     expect(screen.getByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
@@ -53,9 +64,10 @@ describe('routes', () => {
   })
 
   it('offers a way back from the 404 page', async () => {
+    server.use(...catalogHandlers)
     renderApp('/xyz')
     await userEvent.click(screen.getByRole('link', { name: 'Wróć na stronę główną' }))
-    expect(screen.getByRole('heading', { name: 'Strona główna' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: /Zarządzaj flotą/ })).toBeInTheDocument()
   })
 })
 
