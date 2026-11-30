@@ -59,7 +59,7 @@ const CLIENT: Screen[] = [
   ['odblokuj', 'Odblokuj hulajnogę'],
   ['odblokuj/:id', 'Odblokowywanie'],
   ['przejazd', 'Aktywny przejazd'],
-  ['przejazdy', 'Historia przejazdów'],
+  ['przejazdy', 'Historia przejazdów', page(() => import('./features/client/RideHistoryPage'))],
   ['portfel', 'Portfel', page(() => import('./features/client/WalletPage'))],
   ['profil', 'Profil'],
   ['zglos-usterke', 'Zgłoś usterkę', page(() => import('./features/client/ReportFaultPage'))],
