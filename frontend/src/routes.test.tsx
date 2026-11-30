@@ -16,8 +16,6 @@ const SCREENS: [path: string, heading: string][] = [
   ['/app/przejazd', 'Aktywny przejazd'],
   ['/app/przejazdy', 'Historia przejazdów'],
   ['/app/profil', 'Profil'],
-  ['/app/zglos-usterke', 'Zgłoś usterkę'],
-  ['/app/zgloszenia', 'Moje zgłoszenia'],
   ['/serwis', 'Mapa operacyjna'],
   ['/serwis/zadania', 'Lista zadań'],
   ['/serwis/skanuj', 'Skaner QR'],

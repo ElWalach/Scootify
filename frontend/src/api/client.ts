@@ -48,24 +48,10 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, 'BLAD_SERWERA', GENERIC_ERROR)
 }
 
-/** Typed `fetch` wrapper for `/api/*`: session cookie, CSRF header, JSON body, `ApiError` on failure. */
-export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
-  const { method = 'GET', body, query, signal } = options
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (method !== 'GET') {
-    headers['X-Requested-With'] = 'XMLHttpRequest'
-    headers['Content-Type'] = 'application/json'
-  }
-
+async function send<T>(url: string, init: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(buildUrl(path, query), {
-      method,
-      headers,
-      credentials: 'include',
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    })
+    res = await fetch(url, { ...init, credentials: 'include' })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError(
@@ -78,4 +64,33 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   if (!res.ok) throw await toApiError(res)
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
+}
+
+/** Typed `fetch` wrapper for `/api/*`: session cookie, CSRF header, JSON body, `ApiError` on failure. */
+export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
+  const { method = 'GET', body, query, signal } = options
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (method !== 'GET') {
+    headers['X-Requested-With'] = 'XMLHttpRequest'
+    headers['Content-Type'] = 'application/json'
+  }
+  return send<T>(buildUrl(path, query), {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  })
+}
+
+/**
+ * `multipart/form-data` upload (POST). Same CSRF header and error handling as `apiFetch`, but no `Content-Type`:
+ * the browser sets it together with the multipart boundary.
+ */
+export function apiUpload<T>(path: string, formData: FormData, signal?: AbortSignal): Promise<T> {
+  return send<T>(buildUrl(path), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    body: formData,
+    signal,
+  })
 }
