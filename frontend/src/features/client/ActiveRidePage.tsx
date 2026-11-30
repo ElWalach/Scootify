@@ -1,0 +1,214 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ApiError } from '../../api/client'
+import { ridesKeys, useActiveRide, useEndRide, usePauseRide, useResumeRide } from '../../api/rides'
+import type { Ride } from '../../api/rides'
+import { ScooterMap } from '../../components/map'
+import { Badge, BottomSheet, Button, EmptyState, ErrorState, Spinner } from '../../components/ui'
+import { formatDuration, formatKm, formatPLN, formatPercent } from '../../lib/format'
+import { EndRideDialog } from './ride/EndRideDialog'
+import { elapsedSeconds, summaryPath, useNow } from './ride/utils'
+
+const CONFLICT_MESSAGE = 'Przejazd jest już zakończony albo zmienił stan. Odświeżyliśmy dane.'
+const GENERIC_MESSAGE = 'Nie udało się wykonać akcji. Spróbuj ponownie.'
+
+/** `/app/przejazd` – timer, cost, distance and battery of the running ride; pause, resume and end (spec K-1). */
+export default function ActiveRidePage() {
+  const activeRide = useActiveRide()
+  // Kept here, not in the ride view: a 409 can make the ride disappear and the message must stay visible.
+  const [message, setMessage] = useState<string | null>(null)
+
+  if (activeRide.isPending) {
+    return (
+      <Frame>
+        <div className="flex justify-center py-12">
+          <Spinner size={32} />
+        </div>
+      </Frame>
+    )
+  }
+  if (activeRide.isError) {
+    return (
+      <Frame>
+        <ErrorState
+          message="Nie udało się pobrać aktywnego przejazdu."
+          onRetry={() => activeRide.refetch()}
+        />
+      </Frame>
+    )
+  }
+  if (!activeRide.data) {
+    return (
+      <Frame>
+        <EmptyState
+          title="Nie masz aktywnego przejazdu"
+          description="Znajdź wolną hulajnogę na mapie i odblokuj ją."
+          action={
+            <Button as={Link} to="/app" variant="outline">
+              Znajdź hulajnogę
+            </Button>
+          }
+        />
+      </Frame>
+    )
+  }
+  return (
+    <RideView
+      ride={activeRide.data}
+      answeredAt={activeRide.dataUpdatedAt}
+      message={message}
+      onMessage={setMessage}
+    />
+  )
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  return (
+    <div className="px-5 pt-6 pb-8">
+      <h1 className="sr-only">Aktywny przejazd</h1>
+      {children}
+    </div>
+  )
+}
+
+type RideViewProps = {
+  ride: Ride
+  /** When the last answer of `GET /api/rides/active` arrived (ms); the timer ticks from it. */
+  answeredAt: number
+  message: string | null
+  onMessage: (message: string | null) => void
+}
+
+function RideView({ ride, answeredAt, message, onMessage }: RideViewProps) {
+  const now = useNow()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const pause = usePauseRide()
+  const resume = useResumeRide()
+  const end = useEndRide()
+  const [endOpen, setEndOpen] = useState(false)
+
+  const paused = ride.status === 'wstrzymany'
+  const toggling = pause.isPending || resume.isPending
+  const elapsed = elapsedSeconds(ride.czasSek, answeredAt, now)
+
+  const reportFailure = (err: unknown) => {
+    if (err instanceof ApiError && err.status === 409) {
+      onMessage(CONFLICT_MESSAGE)
+      void queryClient.invalidateQueries({ queryKey: ridesKeys.active })
+      return
+    }
+    onMessage(err instanceof Error ? err.message : GENERIC_MESSAGE)
+  }
+
+  const onToggle = async () => {
+    onMessage(null)
+    try {
+      if (paused) await resume.mutateAsync(ride.id)
+      else await pause.mutateAsync(ride.id)
+    } catch (err) {
+      reportFailure(err)
+    }
+  }
+
+  const onEnd = async () => {
+    onMessage(null)
+    try {
+      await end.mutateAsync(ride.id)
+    } catch (err) {
+      setEndOpen(false)
+      reportFailure(err)
+      return
+    }
+    navigate(summaryPath(ride.id), { replace: true })
+  }
+
+  return (
+    <div className="relative h-[calc(100dvh-4rem)] min-h-[32rem] overflow-hidden">
+      <h1 className="sr-only">Aktywny przejazd</h1>
+      <ScooterMap
+        scooters={[ride.hulajnoga]}
+        center={{ lat: ride.hulajnoga.szerokosc, lng: ride.hulajnoga.dlugosc }}
+        showLegend={false}
+        className="absolute inset-0 min-h-0"
+      />
+
+      <section
+        aria-label="Stan przejazdu"
+        className="rounded-card absolute inset-x-5 top-5 z-[1000] flex flex-col gap-4 bg-white p-5 shadow-md"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-ui text-ink">{paused ? 'Przejazd wstrzymany' : 'Przejazd w toku'}</p>
+          <Badge tone={paused ? 'warning' : 'info'}>{paused ? 'Wstrzymany' : 'Aktywny'}</Badge>
+        </div>
+        <p className="text-h1 text-brand tabular-nums">{formatDuration(elapsed)}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          <Stat label="Koszt" value={formatPLN(ride.kosztBiezacy ?? 0)} />
+          <Stat label="Dystans" value={formatKm(ride.dystansKm)} />
+          <Stat label="Bateria" value={formatPercent(ride.hulajnoga.bateria)} />
+        </dl>
+      </section>
+
+      <BottomSheet label="Sterowanie przejazdem">
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden
+            className="bg-warning-bg text-warning-fg flex size-9 shrink-0 items-center justify-center rounded-full"
+          >
+            <TriangleAlert size={18} />
+          </span>
+          <p className="text-body-ui text-ink">
+            Zakończ przejazd w strefie parkowania, aby uniknąć opłaty 20 zł.
+          </p>
+        </div>
+
+        {message && (
+          <p role="alert" className="text-body-ui text-danger-fg mt-4">
+            {message}
+          </p>
+        )}
+
+        <div className="mt-5 flex gap-3">
+          <Button variant="outline" className="flex-1" loading={toggling} onClick={onToggle}>
+            {paused ? 'Wznów' : 'Pauza'}
+          </Button>
+          <Button
+            variant="dark"
+            className="flex-1"
+            disabled={end.isPending}
+            onClick={() => setEndOpen(true)}
+          >
+            Zakończ przejazd
+          </Button>
+        </div>
+
+        <Link
+          to={`/app/zglos-usterke?hulajnoga=${ride.hulajnoga.id}`}
+          className="text-ui text-brand mt-4 inline-flex items-center gap-2"
+        >
+          <TriangleAlert aria-hidden size={16} />
+          Problem z pojazdem? Zgłoś usterkę
+        </Link>
+      </BottomSheet>
+
+      <EndRideDialog
+        open={endOpen}
+        pending={end.isPending}
+        onClose={() => setEndOpen(false)}
+        onConfirm={onEnd}
+      />
+    </div>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col">
+      <dt className="text-label text-muted">{label}</dt>
+      <dd className="text-data text-ink">{value}</dd>
+    </div>
+  )
+}
