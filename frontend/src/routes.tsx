@@ -54,7 +54,7 @@ const PUBLIC: Screen[] = [
 ]
 
 const CLIENT: Screen[] = [
-  ['', 'Mapa'],
+  ['', 'Mapa', page(() => import('./features/client/ClientMapPage'))],
   ['hulajnoga/:id', 'Szczegóły hulajnogi'],
   ['odblokuj', 'Odblokuj hulajnogę'],
   ['odblokuj/:id', 'Odblokowywanie'],

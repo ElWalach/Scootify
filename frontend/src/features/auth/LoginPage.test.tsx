@@ -1,11 +1,13 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Rola } from '../../api/types'
 import { apiError, loggedInAs, userFixture } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+
+vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
 async function submit(login = 'jan@example.com', haslo = 'correct-horse-battery') {
   await userEvent.type(await screen.findByLabelText('E-mail lub login'), login)

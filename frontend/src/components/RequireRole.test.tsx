@@ -1,9 +1,11 @@
 import { screen } from '@testing-library/react'
 import { http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { apiError, loggedInAs } from '../test/fixtures/auth'
 import { renderApp } from '../test/render'
 import { server } from '../test/server'
+
+vi.mock('react-leaflet', () => import('../test/mockReactLeaflet'))
 
 describe('RequireRole', () => {
   it('shows a spinner while me is loading', () => {
