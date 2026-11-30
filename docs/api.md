@@ -82,9 +82,84 @@ _Not implemented yet._
 
 ## Scooter catalog – `/api/scooters`
 
-<!-- Filled by #12, #20. Replace this comment with the section; keep other sections untouched. -->
+<!-- #12 (catalog read endpoints) is documented below; #20 appends reserve/rent below this line. -->
 
-_Not implemented yet._
+### `GET /api/scooters`
+
+Public catalog (no login). All parameters are optional and combinable; unknown parameters are ignored.
+
+| Param | Meaning |
+|---|---|
+| `status` | one or more of `dostepna`, `zarezerwowana`, `w_uzyciu`, `do_naladowania`, `w_serwisie` – repeat the param or use a comma list |
+| `bateriaOd`, `bateriaDo` | battery range, integers 0–100 (`bateriaOd` ≤ `bateriaDo`) |
+| `strefa` | zone id |
+| `model` | model id |
+| `q` | case-insensitive **prefix** of `kodQr` (max 50 chars; `%` and `_` are literal) |
+| `lat`, `lng`, `promien` | reference point (`lat` −90..90, `lng` −180..180, given together) and optional radius in meters (1..100000). With a point every item gets `odleglosc` (meters, rounded) and `sort=odleglosc` is allowed; with `promien` only scooters within the radius are returned. `promien` without `lat`/`lng` → `400` |
+| `minLat`, `maxLat`, `minLng`, `maxLng` | bounding box (map viewport); all four together, min ≤ max |
+| `sort` | `id` (default), `bateria`, `-bateria`, `kodQr`, `odleglosc` (needs `lat`+`lng`); ties are broken by `id` |
+| `strona`, `liczba` | pagination (see Conventions) |
+
+Item (`Scooter`):
+
+| Field | Notes |
+|---|---|
+| `id`, `kodQr`, `status`, `bateria`, `szerokosc`, `dlugosc` | |
+| `zasiegKm` | remaining range: model range × `bateria`/100, rounded to 1 decimal |
+| `model` | `{ id, producent, nazwa, maxPredkosc }` |
+| `strefa` | `{ id, nazwa, typ }` (`typ`: `parkowanie` \| `popyt` \| `obszar`) |
+| `odleglosc` | meters from `lat`/`lng`; `null` when no reference point was given |
+
+**Privacy** – anonymous callers and clients never see a `zarezerwowana` scooter reserved by someone else (it is
+absent from lists, `razem` does not count it and `GET /api/scooters/{id}` answers `404`); a client does see their own
+reservation. `serwisant` and `administrator` see everything.
+
+- `200`:
+
+```json
+{
+  "elementy": [
+    {
+      "id": 1, "kodQr": "SC-001", "status": "dostepna", "bateria": 90,
+      "szerokosc": 52.2297, "dlugosc": 21.0122, "zasiegKm": 27.0,
+      "model": { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4", "maxPredkosc": 25 },
+      "strefa": { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" },
+      "odleglosc": null
+    }
+  ],
+  "strona": 1, "liczba": 20, "razem": 6
+}
+```
+
+- `400 WALIDACJA` – invalid status / battery / id / coordinates / sort / paging; offending parameters are listed in
+  `pola`, e.g. `{ "blad": { "kod": "WALIDACJA", "komunikat": "Nieprawidłowe parametry zapytania.", "pola": { "status": "Nieznany status „zepsuta”. …" } } }`.
+
+```bash
+# everything, first page
+curl 'http://localhost:8080/scootify/api/scooters'
+# scooters in service, 10 per page
+curl 'http://localhost:8080/scootify/api/scooters?status=w_serwisie&strona=1&liczba=10'
+# available or needing a charge, battery ≥ 30 %, strongest battery first
+curl 'http://localhost:8080/scootify/api/scooters?status=dostepna,do_naladowania&bateriaOd=30&sort=-bateria'
+# QR code prefix
+curl 'http://localhost:8080/scootify/api/scooters?q=sc-00'
+# within 500 m of a point, nearest first (adds "odleglosc")
+curl 'http://localhost:8080/scootify/api/scooters?lat=52.2297&lng=21.0122&promien=500&sort=odleglosc'
+# map viewport
+curl 'http://localhost:8080/scootify/api/scooters?minLat=52.22&maxLat=52.24&minLng=21.0&maxLng=21.03'
+```
+
+### `GET /api/scooters/{id}`
+
+Public. Returns the same `Scooter` (without `odleglosc`) plus `numerSeryjny` (string \| null), `dataZakupu`
+(`yyyy-MM-dd` \| null) and `online` (boolean).
+
+- `200` – scooter object.
+- `404 NIE_ZNALEZIONO` – unknown id, non-numeric id, or a scooter hidden by the privacy rule above.
+
+```bash
+curl http://localhost:8080/scootify/api/scooters/1
+```
 
 ## Public content – pricing, zones, stats, contact
 
