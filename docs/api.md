@@ -141,8 +141,6 @@ curl -b jar http://localhost:8080/scootify/api/auth/me
 
 ## Scooter catalog – `/api/scooters`
 
-<!-- #12 (catalog read endpoints) is documented below; #20 appends reserve/rent below this line. -->
-
 ### `GET /api/scooters`
 
 Public catalog (no login). All parameters are optional and combinable; unknown parameters are ignored.
@@ -171,7 +169,9 @@ Item (`Scooter`):
 
 **Privacy** – anonymous callers and clients never see a `zarezerwowana` scooter reserved by someone else (it is
 absent from lists, `razem` does not count it and `GET /api/scooters/{id}` answers `404`); a client does see their own
-reservation. `serwisant` and `administrator` see everything.
+reservation. `serwisant` and `administrator` see everything. A reservation whose `zarezerwowanaDo` is in the past
+counts as **expired = free**: the scooter is reported as `dostepna`, is visible to everyone, matches `status=dostepna`
+and can be reserved or rented by anyone.
 
 - `200`:
 
@@ -218,6 +218,79 @@ Public. Returns the same `Scooter` (without `odleglosc`) plus `numerSeryjny` (st
 
 ```bash
 curl http://localhost:8080/scootify/api/scooters/1
+```
+
+### Reserving and renting – client role only
+
+`POST|DELETE /api/scooters/{id}/reserve` and `POST /api/scooters/{id}/rent` need a logged-in **klient**
+(`401 NIEZALOGOWANY` anonymous, `403 BRAK_UPRAWNIEN` serwisant/administrator). No request body. Unknown or
+non-numeric `{id}` → `404 NIE_ZNALEZIONO`. Every precondition failure is `409` with a specific `kod` and a Polish
+`komunikat`:
+
+| `kod` | When |
+|---|---|
+| `NIEDOSTEPNA` | scooter is not `dostepna` (or an expired reservation) and not reserved by the caller – also when another client wins a race |
+| `AKTYWNA_REZERWACJA` | the caller already holds a non-expired reservation (`reserve` only) |
+| `AKTYWNY_PRZEJAZD` | the caller already has an `aktywny`/`wstrzymany` ride (`rent` only) |
+| `BRAK_SRODKOW` | `saldo` is below the unlock fee and the caller has no active package (`rent` only); the message names the amount, e.g. „Wymagane: 5,00 zł.” |
+| `KONTO_ZABLOKOWANE` | blocked account (`rent`). In practice `ApiSecurityFilter` already answers `403` to blocked sessions, so this `409` is a service-level safety net |
+
+Reserve and rent are each a single transaction; the scooter is claimed with a conditional `UPDATE … WHERE status = …`
+and its row count, so of two simultaneous requests for one scooter exactly one succeeds and the other gets
+`409 NIEDOSTEPNA`. Every scooter status change is appended to `historia_statusow` (`encja = 'hulajnoga'`).
+
+### `POST /api/scooters/{id}/reserve`
+
+Holds a scooter for **10 minutes** (`zarezerwowana`, `zarezerwowana_przez`, `zarezerwowana_do`). Allowed when the
+scooter is `dostepna` or its previous reservation has expired. One active reservation per user.
+
+- `200` – `{ "hulajnoga": Scooter, "zarezerwowanaDo": "2026-05-01T12:10:00" }` (`Scooter` as in the catalog,
+  `status: "zarezerwowana"`).
+- `409 NIEDOSTEPNA` / `409 AKTYWNA_REZERWACJA` – see the table above.
+
+```bash
+curl -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' http://localhost:8080/scootify/api/scooters/1/reserve
+```
+
+### `DELETE /api/scooters/{id}/reserve`
+
+Releases the caller's own reservation (scooter becomes `dostepna`).
+
+- `204` – released.
+- `404 NIE_ZNALEZIONO` – the scooter does not exist, is not reserved, or is reserved by someone else.
+
+### `POST /api/scooters/{id}/rent`
+
+Starts a ride. The scooter must be `dostepna`, reserved by the caller, or have an expired reservation. The unlock fee
+is `oplata_odblokowanie` of the active `minutowy` price-list entry (0 if none); a package counts as active when
+`wazny_do` is in the future and `pozostale_minuty` is `NULL` or > 0. The fee itself is settled when the ride ends
+(not at rent time). Effects (one transaction): scooter → `w_uzyciu` (reservation cleared), new `przejazdy` row
+(`aktywny`, start = scooter position, `rozpoczecie` = now), history row.
+
+- `201` – `Ride`:
+
+```json
+{
+  "id": 7,
+  "hulajnoga": { "id": 1, "kodQr": "SC-001", "status": "w_uzyciu", "bateria": 90, "szerokosc": 52.2297,
+                 "dlugosc": 21.0122, "zasiegKm": 27.0,
+                 "model": { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4", "maxPredkosc": 25 },
+                 "strefa": { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" }, "odleglosc": null },
+  "status": "aktywny",
+  "rozpoczecie": "2026-05-01T12:00:00", "zakonczenie": null,
+  "czasSek": 0, "dystansKm": 0.0, "koszt": 0.0, "oplataDodatkowa": 0.0,
+  "start": { "szerokosc": 52.2297, "dlugosc": 21.0122 },
+  "koniec": null
+}
+```
+
+  `czasSek` is the elapsed time (up to now while the ride is running); `koniec` is `{ szerokosc, dlugosc }` once the
+  ride has ended.
+- `409` – `AKTYWNY_PRZEJAZD`, `NIEDOSTEPNA`, `BRAK_SRODKOW` (see above):
+  `{ "blad": { "kod": "BRAK_SRODKOW", "komunikat": "Niewystarczające środki na koncie. Wymagane: 5,00 zł.", "pola": {} } }`
+
+```bash
+curl -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' http://localhost:8080/scootify/api/scooters/1/rent
 ```
 
 ## Public content – pricing, zones, stats, contact

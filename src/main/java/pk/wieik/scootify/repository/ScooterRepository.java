@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import pk.wieik.scootify.model.Geo;
+import pk.wieik.scootify.model.Timestamps;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -69,8 +70,13 @@ public class ScooterRepository {
 
     public record SearchResult(List<CatalogRow> rows, long total) {}
 
+    /** An expired reservation counts as free, so it is reported (and filtered) as {@code dostepna}. Takes 1 param. */
+    private static final String EFFECTIVE_STATUS = "CASE WHEN h.status = 'zarezerwowana' "
+            + "AND h.zarezerwowana_do < ? THEN 'dostepna' ELSE h.status END";
+
     private static final String CATALOG_SELECT = """
-            SELECT h.id, h.kod_qr, h.status, h.bateria, h.szerokosc, h.dlugosc, h.numer_seryjny, h.data_zakupu,
+            SELECT h.id, h.kod_qr, CASE WHEN h.status = 'zarezerwowana' AND h.zarezerwowana_do < ?
+                       THEN 'dostepna' ELSE h.status END AS status, h.bateria, h.szerokosc, h.dlugosc, h.numer_seryjny, h.data_zakupu,
                    h.online, m.id AS model_id, m.producent, m.nazwa AS model_nazwa, m.max_predkosc, m.zasieg_km,
                    s.id AS strefa_id, s.nazwa AS strefa_nazwa, s.typ AS strefa_typ
             """;
@@ -83,11 +89,12 @@ public class ScooterRepository {
     public Optional<CatalogRow> findById(int id, Visibility visibility) throws SQLException {
         List<Object> params = new ArrayList<>();
         List<String> where = new ArrayList<>();
+        String now = Timestamps.nowText();
         where.add("h.id = ?");
         params.add(id);
-        addVisibility(where, params, visibility);
+        addVisibility(where, params, visibility, now);
         try (Connection connection = Database.getConnection()) {
-            List<CatalogRow> rows = select(connection, " WHERE " + String.join(" AND ", where), params);
+            List<CatalogRow> rows = select(connection, " WHERE " + String.join(" AND ", where), params, now);
             return rows.stream().findFirst();
         }
     }
@@ -100,12 +107,13 @@ public class ScooterRepository {
     public SearchResult search(ScooterQuery q, Visibility visibility) throws SQLException {
         List<Object> params = new ArrayList<>();
         List<String> where = new ArrayList<>();
-        addFilters(q, where, params);
-        addVisibility(where, params, visibility);
+        String now = Timestamps.nowText();
+        addFilters(q, where, params, now);
+        addVisibility(where, params, visibility, now);
         String whereSql = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
 
         try (Connection connection = Database.getConnection()) {
-            if (q.hasPoint()) return searchAround(connection, q, whereSql, params);
+            if (q.hasPoint()) return searchAround(connection, q, whereSql, params, now);
 
             long total;
             try (PreparedStatement ps = connection.prepareStatement("SELECT COUNT(*) " + CATALOG_FROM + whereSql)) {
@@ -117,14 +125,14 @@ public class ScooterRepository {
             List<Object> pageParams = new ArrayList<>(params);
             pageParams.add(q.liczba());
             pageParams.add(q.offset());
-            List<CatalogRow> rows = select(connection, whereSql + orderBy(q.sort()) + " LIMIT ? OFFSET ?", pageParams);
+            List<CatalogRow> rows = select(connection, whereSql + orderBy(q.sort()) + " LIMIT ? OFFSET ?", pageParams, now);
             return new SearchResult(rows, total);
         }
     }
 
-    private SearchResult searchAround(Connection connection, ScooterQuery q, String whereSql, List<Object> params)
-            throws SQLException {
-        List<CatalogRow> candidates = select(connection, whereSql + orderBy(q.sort()), params);
+    private SearchResult searchAround(Connection connection, ScooterQuery q, String whereSql, List<Object> params,
+                                      String now) throws SQLException {
+        List<CatalogRow> candidates = select(connection, whereSql + orderBy(q.sort()), params, now);
         List<CatalogRow> hits = new ArrayList<>();
         for (CatalogRow row : candidates) {
             int meters = (int) Math.round(Geo.haversineMeters(q.lat(), q.lng(), row.szerokosc(), row.dlugosc()));
@@ -139,9 +147,11 @@ public class ScooterRepository {
     }
 
     /** Only whitelisted SQL fragments are appended; every value is a bound parameter. */
-    private static void addFilters(ScooterQuery q, List<String> where, List<Object> params) {
+    private static void addFilters(ScooterQuery q, List<String> where, List<Object> params, String now) {
         if (!q.statusy().isEmpty()) {
-            where.add("h.status IN (" + String.join(", ", java.util.Collections.nCopies(q.statusy().size(), "?")) + ")");
+            where.add(EFFECTIVE_STATUS + " IN ("
+                    + String.join(", ", java.util.Collections.nCopies(q.statusy().size(), "?")) + ")");
+            params.add(now);
             params.addAll(q.statusy());
         }
         if (q.bateriaOd() != null) {
@@ -181,13 +191,16 @@ public class ScooterRepository {
         params.add(maxLng);
     }
 
-    private static void addVisibility(List<String> where, List<Object> params, Visibility visibility) {
+    /** Reservations by others are hidden – unless they have expired, which makes the scooter free again. */
+    private static void addVisibility(List<String> where, List<Object> params, Visibility visibility, String now) {
         if (visibility.everything()) return;
         if (visibility.userId() == null) {
-            where.add("h.status <> 'zarezerwowana'");
+            where.add("(h.status <> 'zarezerwowana' OR h.zarezerwowana_do < ?)");
+            params.add(now);
         } else {
-            where.add("(h.status <> 'zarezerwowana' OR h.zarezerwowana_przez = ?)");
+            where.add("(h.status <> 'zarezerwowana' OR h.zarezerwowana_przez = ? OR h.zarezerwowana_do < ?)");
             params.add(visibility.userId());
+            params.add(now);
         }
     }
 
@@ -204,11 +217,14 @@ public class ScooterRepository {
         };
     }
 
-    private static List<CatalogRow> select(Connection connection, String tail, List<Object> params)
+    private static List<CatalogRow> select(Connection connection, String tail, List<Object> params, String now)
             throws SQLException {
         List<CatalogRow> rows = new ArrayList<>();
+        List<Object> all = new ArrayList<>();
+        all.add(now); // the placeholder in CATALOG_SELECT comes first
+        all.addAll(params);
         try (PreparedStatement ps = connection.prepareStatement(CATALOG_SELECT + CATALOG_FROM + tail)) {
-            bind(ps, params);
+            bind(ps, all);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     rows.add(new CatalogRow(rs.getInt("id"), rs.getString("kod_qr"), rs.getString("status"),
