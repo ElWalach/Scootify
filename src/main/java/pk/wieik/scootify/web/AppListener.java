@@ -4,6 +4,7 @@ import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
 import pk.wieik.scootify.db.Database;
+import pk.wieik.scootify.db.DevSeeder;
 import pk.wieik.scootify.repository.UserRepository;
 
 @WebListener
@@ -23,6 +24,11 @@ public class AppListener implements ServletContextListener {
             if (login != null && new UserRepository().countUsers() == 0) {
                 new UserRepository().createUser(login, password, 2);
                 event.getServletContext().log("Utworzono pierwsze konto administratora");
+            }
+
+            // After the admin bootstrap, so an ADMIN_LOGIN account is never replaced or duplicated by the seed.
+            if (DevSeeder.runIfEnabled()) {
+                event.getServletContext().log("Wczytano dane deweloperskie (SCOOTIFY_SEED)");
             }
         } catch (Exception e) {
             throw new IllegalStateException("Nie można zainicjalizować bazy SQLite", e);
