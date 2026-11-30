@@ -1,7 +1,7 @@
 package pk.wieik.scootify.service;
 
 import pk.wieik.scootify.api.ApiException;
-import pk.wieik.scootify.db.Database;
+import pk.wieik.scootify.db.Tx;
 import pk.wieik.scootify.model.Timestamps;
 import pk.wieik.scootify.repository.RentalRepository;
 import pk.wieik.scootify.repository.RentalRepository.Account;
@@ -13,15 +13,13 @@ import pk.wieik.scootify.service.ScooterService.Scooter;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Map;
 
-/** Reserving a scooter and starting a ride. Each action is one JDBC transaction (see {@link #inTransaction}). */
+/** Reserving a scooter and starting a ride. Each action is one JDBC transaction (see {@link Tx}). */
 public class RentalService {
     public static final int RESERVATION_MINUTES = 10;
 
@@ -51,7 +49,7 @@ public class RentalService {
         LocalDateTime now = now();
         String nowText = Timestamps.format(now);
         String until = Timestamps.format(now.plusMinutes(RESERVATION_MINUTES));
-        inTransaction(c -> {
+        Tx.run(c -> {
             ScooterState scooter = rentals.findScooter(c, scooterId)
                     .orElseThrow(() -> ApiException.nieZnaleziono("Nie znaleziono hulajnogi."));
             if (rentals.hasActiveReservation(c, userId, nowText)) {
@@ -67,7 +65,7 @@ public class RentalService {
     /** Releases the caller's own reservation; anything else (also someone else's) is 404. */
     public void cancelReservation(int userId, int scooterId) throws SQLException {
         String nowText = Timestamps.format(now());
-        inTransaction(c -> {
+        Tx.run(c -> {
             if (!rentals.release(c, scooterId, userId)) {
                 throw ApiException.nieZnaleziono("Nie masz rezerwacji tej hulajnogi.");
             }
@@ -79,7 +77,7 @@ public class RentalService {
     public Ride rent(int userId, int scooterId) throws SQLException {
         LocalDateTime now = now();
         String nowText = Timestamps.format(now);
-        int rideId = inTransaction(c -> {
+        int rideId = Tx.run(c -> {
             Account account = rentals.findAccount(c, userId).orElseThrow(ApiException::niezalogowany);
             if (account.zablokowany()) {
                 throw conflict("KONTO_ZABLOKOWANE", "Twoje konto jest zablokowane. Skontaktuj się z nami.");
@@ -124,48 +122,5 @@ public class RentalService {
 
     private static ApiException conflict(String kod, String komunikat) {
         return new ApiException(409, kod, komunikat, Map.of());
-    }
-
-    // ---- transaction helper ----------------------------------------------------------------------------------
-
-    private interface Work<T> {
-        T run(Connection connection) throws SQLException;
-    }
-
-    private interface VoidWork {
-        void run(Connection connection) throws SQLException;
-    }
-
-    private void inTransaction(VoidWork work) throws SQLException {
-        inTransaction(c -> {
-            work.run(c);
-            return null;
-        });
-    }
-
-    /**
-     * Runs {@code work} in one transaction that takes the write lock up front ({@code BEGIN IMMEDIATE}): competing
-     * rent/reserve calls queue on SQLite's busy timeout instead of failing on a read→write lock upgrade.
-     */
-    private <T> T inTransaction(Work<T> work) throws SQLException {
-        try (Connection connection = Database.getConnection()) {
-            try (Statement st = connection.createStatement()) {
-                st.execute("BEGIN IMMEDIATE");
-            }
-            try {
-                T result = work.run(connection);
-                try (Statement st = connection.createStatement()) {
-                    st.execute("COMMIT");
-                }
-                return result;
-            } catch (Throwable t) {
-                try (Statement st = connection.createStatement()) {
-                    st.execute("ROLLBACK");
-                } catch (SQLException rollbackFailure) {
-                    t.addSuppressed(rollbackFailure);
-                }
-                throw t;
-            }
-        }
     }
 }
