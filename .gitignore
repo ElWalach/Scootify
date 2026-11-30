@@ -1,13 +1,56 @@
-target/
+# ── OS / editors ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*~
 .idea/
 *.iml
-*.db
+.vscode/*
+!.vscode/extensions.json
+
+# ── Java / Maven ──────────────────────────────────────────────
+target/
 out/
-context/
-docs/design/screens/*.png
-.DS_Store
+*.class
+*.war
+hs_err_pid*
+dependency-reduced-pom.xml
+.mvn/wrapper/maven-wrapper.jar
+
+# ── SQLite + runtime files ────────────────────────────────────
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+uploads/
+
+# ── Frontend (Vite / Vitest / Playwright) ─────────────────────
 node_modules/
 frontend/dist/
 frontend/coverage/
-frontend/playwright-report/
-frontend/test-results/
+frontend/.vite/
+*.tsbuildinfo
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# ── Env & secrets ─────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Logs ──────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+
+# ── Local-only project material ───────────────────────────────
+# Orchestrator notes + source docs (kept out of git on purpose)
+context/
+# Figma screen renders – local only (agents read them via absolute path)
+docs/design/screens/*.png
+# Claude Code agent worktrees / personal settings
+.claude/worktrees/
+.claude/settings.local.json

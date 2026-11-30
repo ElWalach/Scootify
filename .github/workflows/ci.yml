@@ -13,6 +13,22 @@ permissions:
   contents: read
 
 jobs:
+  hygiene:
+    name: hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: No build or runtime artifacts tracked
+        run: |
+          pattern='(^|/)(target|out|dist|coverage|node_modules|test-results|playwright-report|blob-report|\.vite|context|uploads)/|\.(class|war|db|db-journal|db-wal|db-shm|sqlite3?|log|tsbuildinfo)$|(^|/)\.DS_Store$|(^|/)\.env(\..+)?$|maven-wrapper\.jar$|^docs/design/screens/.*\.png$'
+          bad=$(git ls-files | grep -E "$pattern" | grep -v -E '(^|/)\.env\.example$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Build/runtime artifacts are tracked – remove them and extend .gitignore:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "OK – no artifacts tracked."
+
   backend:
     name: backend
     runs-on: ubuntu-latest
