@@ -68,7 +68,10 @@ helpers), `web` (legacy HTML servlets, listener), `model` (shared records/enums 
 **Tests** (JUnit 5, `mvn verify` must pass)
 - Unit tests for pure logic (pricing, status transitions, validation).
 - Repository/service tests against a temp SQLite file (`TestDatabase` helper).
-- API tests start embedded Tomcat via `TestServer` and call it with `java.net.http.HttpClient`.
+- API tests start embedded Tomcat via `TestServer` and call it with `java.net.http.HttpClient`. Name them `*IT`
+  (run by Failsafe in `verify`); plain `*Test` classes run in Surefire. Order: `TestDatabase.create()` **before**
+  `TestServer.start()` (AppListener must see the temp DB). One DB + server per test class; tests must not depend
+  on each other's rows. Keep PBKDF2 hashing in tests minimal (~0.3 s each).
 - `DevServer` (test scope) runs the backend on `:8080/scootify` without IntelliJ:
   `./mvnw -q test-compile exec:java -Dexec.mainClass=pk.wieik.scootify.DevServer -Dexec.classpathScope=test`.
 
