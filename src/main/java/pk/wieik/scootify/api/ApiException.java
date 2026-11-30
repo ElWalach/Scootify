@@ -68,6 +68,19 @@ public class ApiException extends RuntimeException {
         return new ApiException(429, "ZA_DUZO_ZAPYTAN", komunikat, Map.of());
     }
 
+    public static ApiException nieprawidloweDane() {
+        return new ApiException(401, "NIEPRAWIDLOWE_DANE", "Nieprawidłowy login lub hasło.", Map.of());
+    }
+
+    public static ApiException kontoZablokowane() {
+        return new ApiException(403, "KONTO_ZABLOKOWANE", "Twoje konto jest zablokowane. Skontaktuj się z nami.",
+                Map.of());
+    }
+
+    public static ApiException konflikt(String komunikat, Map<String, String> pola) {
+        return new ApiException(409, "KONFLIKT", komunikat, pola);
+    }
+
     public static ApiException bladSerwera() {
         return new ApiException(500, "BLAD_SERWERA", "Wystąpił nieoczekiwany błąd serwera.", Map.of());
     }
