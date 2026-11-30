@@ -278,7 +278,7 @@ is `oplata_odblokowanie` of the active `minutowy` price-list entry (0 if none); 
                  "strefa": { "id": 1, "nazwa": "Centrum", "typ": "parkowanie" }, "odleglosc": null },
   "status": "aktywny",
   "rozpoczecie": "2026-05-01T12:00:00", "zakonczenie": null,
-  "czasSek": 0, "dystansKm": 0.0, "koszt": 0.0, "oplataDodatkowa": 0.0,
+  "czasSek": 0, "dystansKm": 0.0, "koszt": 0.0, "kosztBiezacy": null, "oplataDodatkowa": 0.0,
   "start": { "szerokosc": 52.2297, "dlugosc": 21.0122 },
   "koniec": null
 }
@@ -370,9 +370,88 @@ curl -i -c jar -X POST http://localhost:8080/scootify/api/contact \
 
 ## Rides – `/api/rides/*`
 
-<!-- Filled by #21. Replace this comment with the section; keep other sections untouched. -->
+The caller's own ride. Any logged-in user passes `ApiSecurityFilter`; pause/resume/end additionally require that the
+ride belongs to the caller (`403 BRAK_UPRAWNIEN` for someone else's ride, `404` for an unknown id). A ride is started
+with `POST /api/scooters/{id}/rent` (see above). Every non-GET call needs the `X-Requested-With` header.
 
-_Not implemented yet._
+`Ride` is the object returned by `rent` (see above), with these differences for a running ride read through this
+section: `kosztBiezacy` is the price **if the ride ended now** (unlock fee + minutes, after the package/subscription,
+without the out-of-zone fee; `null` in the `rent` response and for finished rides), `dystansKm` and
+`hulajnoga.bateria` are simulated from the elapsed time (the stored battery only changes when the ride ends), `koszt`
+is `0` until the ride ends. For a finished ride `koszt` is the price of the ride itself, `oplataDodatkowa` the
+out-of-zone fee (not part of `koszt`).
+
+### `GET /api/rides/active`
+
+- `200` – the caller's `aktywny` or `wstrzymany` `Ride` with live `czasSek`, `kosztBiezacy`, `dystansKm`, `hulajnoga.bateria`.
+- `204` – no running ride (empty body).
+
+```bash
+curl -b jar http://localhost:8080/scootify/api/rides/active
+```
+
+### `POST /api/rides/{id}/pause` · `POST /api/rides/{id}/resume`
+
+No body. `aktywny` → `wstrzymany` and back; the scooter stays `w_uzyciu`. **A paused ride is billed exactly like a
+running one** (same time, same rate – there is no pause discount); it only tells the app/fleet that the scooter is
+parked for a moment.
+
+- `200` – the updated `Ride` (live values as above).
+- `403` – not the caller's ride · `404` – unknown id.
+- `409 KONFLIKT` – already paused / not paused, or the ride is finished.
+
+### `POST /api/rides/{id}/end`
+
+Ends the ride and settles it in **one transaction**. Body is optional: `{ "szerokosc": 52.23, "dlugosc": 21.01 }`
+is the position where the scooter was left; send both or neither (`400 WALIDACJA` otherwise, or for values outside
+−90…90 / −180…180). Without a body the end point is simulated: a random point at most `dystansKm` from the start,
+inside an `obszar` zone (if any are defined).
+
+- `200` – `RideSummary`:
+
+```json
+{
+  "przejazd": { "id": 7, "status": "zakonczony", "koszt": 9.0, "oplataDodatkowa": 0.0, "czasSek": 450, "dystansKm": 2.0,
+                "koniec": { "szerokosc": 52.25, "dlugosc": 21.0 }, "hulajnoga": { "id": 1, "status": "dostepna", "bateria": 76 } },
+  "rozliczenie": { "odblokowanie": 5.0, "minuty": 8, "stawka": 0.5, "zPakietu": 0, "rabat": 0.0,
+                   "oplataDodatkowa": 0.0, "razem": 9.0 },
+  "saldoPo": 91.0,
+  "pozaStrefa": false
+}
+```
+
+  (`przejazd` is the full `Ride`, abbreviated here.) `rozliczenie.razem = odblokowanie + (minuty − zPakietu) × stawka
+  − rabat + oplataDodatkowa`; `zPakietu` counts the minutes that cost nothing because of a package or the
+  subscription's daily allowance; `pozaStrefa` is `true` when `oplataDodatkowa` was charged.
+- `403` – not the caller's ride · `404` – unknown id · `409 KONFLIKT` – the ride is already finished.
+
+**Pricing rules** (`PricingCalculator`, all amounts PLN, `HALF_UP` to 2 dp)
+
+| Rule | Detail |
+|------|--------|
+| Minutes | `ceil(seconds / 60)`, at least 1 |
+| Minute plan | `oplata_odblokowanie + minuty × cena` of the active `minutowy` price-list entry (0 when none) |
+| Package (`pakiet`, not expired, minutes left) | unlock fee waived; minutes are taken from the package(s) first (soonest expiry first), the rest is billed at the minute rate; `pakiety_uzytkownika.pozostale_minuty` is decremented, `przejazdy.pakiet_id` points at the first package used. `pozostale_minuty = NULL` = unlimited |
+| Subscription (`abonament`, not expired) | unlock fee waived; 30 free minutes per calendar day (used up first; minutes of the user's rides that ended earlier today, after the purchase, count against them), 10 % off the remaining paid minutes |
+| Both | subscription allowance → package minutes → paid minutes (with the 10 % off) |
+| Out of zone | the end point is not inside any `parkowanie` polygon → `oplataDodatkowa = 20.00` (never discounted) and a separate `kara` transaction |
+
+**Simulation** (no telemetry): distance = `minuty × 0.25` km (≈15 km/h); battery −1 % per 2 started minutes (at least
+1 %, floor 0).
+
+**Effects of `end`** (one transaction, rolled back on any error): `przejazdy` row → `zakonczony` with
+`zakonczenie`, `dystans_km`, `koszt`, `oplata_dodatkowa`, end coordinates; `transakcje`: `przejazd` (negative, the
+ride price, always written – `0` when a package covered everything) and `kara` (−20, only out of zone), both linked by
+`przejazd_id`; `uzytkownicy.saldo` debited by `razem`; package minutes decremented; scooter → `dostepna`, or
+`do_naladowania` when the battery drops below 20 %, with the new battery and coordinates (and `strefa_id` of the
+parking zone it was left in), a `historia_statusow` row, and – below 20 % – an automatic `zadania_serwisowe` task
+`bateria` (priority `sredni`, `wysoki` below 10 %) unless the scooter already has an open (`otwarte`/`w_toku`) one.
+If the balance would end below **−50 zł** the ride still ends and is booked, but its status is `nieoplacony`.
+
+```bash
+curl -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"szerokosc":52.25,"dlugosc":21.0}' http://localhost:8080/scootify/api/rides/7/end
+```
 
 ## My account – `/api/me/*`
 
