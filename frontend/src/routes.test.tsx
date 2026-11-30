@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import type { Rola } from './api/types'
+import { loggedInAs } from './test/fixtures/auth'
 import { catalogHandlers } from './test/fixtures/catalog'
 import { renderApp } from './test/render'
 import { server } from './test/server'
@@ -10,8 +12,6 @@ vi.mock('react-leaflet', () => import('./test/mockReactLeaflet'))
 const SCREENS: [path: string, heading: string][] = [
   ['/cennik', 'Cennik'],
   ['/pomoc', 'Pomoc'],
-  ['/logowanie', 'Logowanie'],
-  ['/rejestracja', 'Rejestracja'],
   ['/app', 'Mapa'],
   ['/app/hulajnoga/12', 'Szczegóły hulajnogi'],
   ['/app/odblokuj/12', 'Odblokowywanie'],
@@ -37,9 +37,14 @@ const SCREENS: [path: string, heading: string][] = [
 ]
 
 describe('routes', () => {
-  it.each(SCREENS)('%s renders the "%s" placeholder', (path, heading) => {
+  // Admin may open /admin and /serwis; /app is client-only (guard tests live in features/auth).
+  const roleFor = (path: string): Rola =>
+    path.startsWith('/app') ? 'klient' : path.startsWith('/serwis') ? 'serwisant' : 'administrator'
+
+  it.each(SCREENS)('%s renders the "%s" placeholder', async (path, heading) => {
+    server.use(...loggedInAs(roleFor(path)))
     renderApp(path)
-    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
     expect(screen.getByText('Wkrótce')).toBeInTheDocument()
   })
 
@@ -51,14 +56,24 @@ describe('routes', () => {
     ).toBeInTheDocument()
   })
 
+  it.each([
+    ['/logowanie', 'Witaj ponownie'],
+    ['/rejestracja', 'Załóż konto'],
+  ])('%s renders the real auth page', async (path, heading) => {
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeVisible()
+  })
+
   it('renders the 404 page for unknown paths, also inside layout prefixes', () => {
     renderApp('/nie-ma-takiej-strony')
     expect(screen.getByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
   })
 
-  it('renders 404 for unknown paths under /admin without the sidebar', () => {
+  it('renders 404 for unknown paths under /admin without the sidebar', async () => {
     renderApp('/admin/nic')
-    expect(screen.getByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Nie znaleziono strony' }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Nawigacja administratora' })).toBeNull()
   })
 
@@ -83,7 +98,10 @@ describe('PublicLayout', () => {
       'href',
       '/pomoc#kontakt',
     )
-    expect(screen.getByRole('link', { name: 'Zaloguj się' })).toHaveAttribute('href', '/logowanie')
+    expect(await screen.findByRole('link', { name: 'Zaloguj się' })).toHaveAttribute(
+      'href',
+      '/logowanie',
+    )
     expect(screen.getByRole('link', { name: 'Załóż konto' })).toHaveAttribute(
       'href',
       '/rejestracja',
@@ -104,7 +122,7 @@ describe('PublicLayout', () => {
 
   it('toggles the mobile menu and closes it after navigating', async () => {
     renderApp('/')
-    const toggle = screen.getByRole('button', { name: 'Otwórz menu' })
+    const toggle = await screen.findByRole('button', { name: 'Otwórz menu' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('navigation', { name: 'Menu mobilne' })).toBeNull()
 
@@ -145,8 +163,13 @@ describe.each([
   ],
 ] as const)('%s', (_name, start, navLabel, links, headings) => {
   it('navigates every link to its placeholder and marks the active one', async () => {
+    server.use(
+      ...loggedInAs(
+        start === '/app' ? 'klient' : start === '/serwis' ? 'serwisant' : 'administrator',
+      ),
+    )
     renderApp(start)
-    const nav = screen.getByRole('navigation', { name: navLabel })
+    const nav = await screen.findByRole('navigation', { name: navLabel })
     for (const [i, link] of links.entries()) {
       await userEvent.click(within(nav).getByRole('link', { name: link }))
       expect(screen.getByRole('heading', { level: 1, name: headings[i] })).toBeInTheDocument()
@@ -157,5 +180,18 @@ describe.each([
           .filter((l) => l.hasAttribute('aria-current')),
       ).toHaveLength(1)
     }
+  })
+})
+
+describe('PublicLayout – logged in', () => {
+  it('shows "Moje konto" (to the role home) instead of login/register', async () => {
+    server.use(...loggedInAs('serwisant'))
+    renderApp('/cennik')
+    expect(await screen.findByRole('link', { name: 'Moje konto' })).toHaveAttribute(
+      'href',
+      '/serwis',
+    )
+    expect(screen.queryByRole('link', { name: 'Zaloguj się' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Załóż konto' })).toBeNull()
   })
 })

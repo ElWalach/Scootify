@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { Rola } from './api/types'
 import { Placeholder } from './components/Placeholder'
 import { RequireRole } from './components/RequireRole'
+import { LoginPage, RegisterPage } from './features/auth'
 import { AdminLayout } from './layouts/AdminLayout'
 import { ClientLayout } from './layouts/ClientLayout'
 import { PublicLayout } from './layouts/PublicLayout'
@@ -24,8 +25,8 @@ const PUBLIC: Screen[] = [
   ['cennik', 'Cennik'],
   ['mapa', 'Mapa poglądowa', <GuestMapPage />],
   ['pomoc', 'Pomoc'],
-  ['logowanie', 'Logowanie'],
-  ['rejestracja', 'Rejestracja'],
+  ['logowanie', 'Logowanie', <LoginPage />],
+  ['rejestracja', 'Rejestracja', <RegisterPage />],
 ]
 
 const CLIENT: Screen[] = [
