@@ -1,6 +1,6 @@
 # Design tokens (from Figma kit `5:3` + brand book)
 
-Source of truth for Tailwind config (`frontend/tailwind.config.ts`). Values were read from the Figma component kit
+Source of truth for the Tailwind v4 theme (`@theme` block in `frontend/src/index.css`). Values were read from the Figma component kit
 (`screens/00-kit-components.png`); the brand-book palette (`screens/00-brand-colors-type-logo.png`) is close but the
 **kit values win** because the screens were built from them.
 
