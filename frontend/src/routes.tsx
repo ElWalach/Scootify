@@ -10,7 +10,9 @@ import { ClientLayout } from './layouts/ClientLayout'
 import { PublicLayout } from './layouts/PublicLayout'
 import { ServiceLayout } from './layouts/ServiceLayout'
 import { GuestMapPage } from './features/guest/GuestMapPage'
+import { HelpPage } from './features/guest/HelpPage'
 import { HomePage } from './features/guest/HomePage'
+import { PricingPage } from './features/guest/PricingPage'
 import { NotFound } from './pages/NotFound'
 
 /**
@@ -22,9 +24,9 @@ type Screen = readonly [path: string, title: string, element?: ReactNode]
 
 const PUBLIC: Screen[] = [
   ['', 'Strona główna', <HomePage />],
-  ['cennik', 'Cennik'],
+  ['cennik', 'Cennik', <PricingPage />],
   ['mapa', 'Mapa poglądowa', <GuestMapPage />],
-  ['pomoc', 'Pomoc'],
+  ['pomoc', 'Pomoc', <HelpPage />],
   ['logowanie', 'Logowanie', <LoginPage />],
   ['rejestracja', 'Rejestracja', <RegisterPage />],
 ]
