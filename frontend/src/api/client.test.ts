@@ -1,0 +1,113 @@
+import { http, HttpResponse } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
+import { server } from '../test/server'
+import { ApiError, apiFetch } from './client'
+import type { Page } from './types'
+
+describe('apiFetch', () => {
+  it('prefixes /api, serialises the query and omits CSRF headers on GET', async () => {
+    let seen: Request | undefined
+    server.use(
+      http.get('/api/scooters', ({ request }) => {
+        seen = request
+        return HttpResponse.json({ elementy: [{ id: 1 }], strona: 2, liczba: 5, razem: 6 })
+      }),
+    )
+
+    const page = await apiFetch<Page<{ id: number }>>('/scooters', {
+      query: { strona: 2, liczba: 5, strefa: undefined, status: null, wolne: true },
+    })
+
+    expect(page.elementy).toEqual([{ id: 1 }])
+    const url = new URL(seen!.url)
+    expect(url.search).toBe('?strona=2&liczba=5&wolne=true')
+    expect(seen!.headers.get('x-requested-with')).toBeNull()
+  })
+
+  it('always sends the session cookie', async () => {
+    server.use(http.get('/api/me', () => HttpResponse.json({})))
+    const spy = vi.spyOn(globalThis, 'fetch')
+    await apiFetch('/me')
+    expect(spy.mock.calls[0][1]).toMatchObject({ credentials: 'include' })
+    spy.mockRestore()
+  })
+
+  it('sends JSON body, content type and CSRF header on non-GET', async () => {
+    let seen: Request | undefined
+    let body: unknown
+    server.use(
+      http.post('/api/auth/login', async ({ request }) => {
+        seen = request
+        body = await request.json()
+        return HttpResponse.json({ login: 'ala' }, { status: 201 })
+      }),
+    )
+
+    const res = await apiFetch<{ login: string }>('/auth/login', {
+      method: 'POST',
+      body: { login: 'ala', haslo: 'x' },
+    })
+
+    expect(res).toEqual({ login: 'ala' })
+    expect(body).toEqual({ login: 'ala', haslo: 'x' })
+    expect(seen!.headers.get('content-type')).toBe('application/json')
+    expect(seen!.headers.get('x-requested-with')).toBe('XMLHttpRequest')
+  })
+
+  it('returns undefined for 204', async () => {
+    server.use(http.delete('/api/reports/1', () => new HttpResponse(null, { status: 204 })))
+    await expect(apiFetch('/reports/1', { method: 'DELETE' })).resolves.toBeUndefined()
+  })
+
+  it('parses the error envelope into ApiError', async () => {
+    server.use(
+      http.post('/api/auth/register', () =>
+        HttpResponse.json(
+          {
+            blad: { kod: 'WALIDACJA', komunikat: 'Błędne dane.', pola: { email: 'Niepoprawny.' } },
+          },
+          { status: 400 },
+        ),
+      ),
+    )
+
+    const error = await apiFetch('/auth/register', { method: 'POST', body: {} }).catch((e) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 400,
+      kod: 'WALIDACJA',
+      komunikat: 'Błędne dane.',
+      pola: { email: 'Niepoprawny.' },
+      message: 'Błędne dane.',
+    })
+  })
+
+  it('defaults pola to an empty object when the envelope omits it', async () => {
+    server.use(
+      http.get('/api/me', () =>
+        HttpResponse.json(
+          { blad: { kod: 'NIEZALOGOWANY', komunikat: 'Zaloguj się.' } },
+          { status: 401 },
+        ),
+      ),
+    )
+    await expect(apiFetch('/me')).rejects.toMatchObject({ status: 401, pola: {} })
+  })
+
+  it('falls back to a generic error when the body is not the envelope', async () => {
+    server.use(
+      http.get('/api/boom', () => new HttpResponse('<html>Bad gateway</html>', { status: 502 })),
+    )
+    await expect(apiFetch('/boom')).rejects.toMatchObject({
+      status: 502,
+      kod: 'BLAD_SERWERA',
+      komunikat: 'Coś poszło nie tak. Spróbuj ponownie.',
+    })
+  })
+
+  it('maps network failures to ApiError with status 0', async () => {
+    server.use(http.get('/api/down', () => HttpResponse.error()))
+    await expect(apiFetch('/down')).rejects.toMatchObject({ status: 0, kod: 'SIEC' })
+  })
+})

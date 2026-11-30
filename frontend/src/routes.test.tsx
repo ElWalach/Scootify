@@ -1,0 +1,150 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { renderApp } from './test/render'
+
+const SCREENS: [path: string, heading: string][] = [
+  ['/', 'Strona główna'],
+  ['/cennik', 'Cennik'],
+  ['/mapa', 'Mapa poglądowa'],
+  ['/pomoc', 'Pomoc'],
+  ['/logowanie', 'Logowanie'],
+  ['/rejestracja', 'Rejestracja'],
+  ['/app', 'Mapa'],
+  ['/app/hulajnoga/12', 'Szczegóły hulajnogi'],
+  ['/app/odblokuj/12', 'Odblokowywanie'],
+  ['/app/przejazd', 'Aktywny przejazd'],
+  ['/app/przejazdy', 'Historia przejazdów'],
+  ['/app/portfel', 'Portfel'],
+  ['/app/profil', 'Profil'],
+  ['/app/zglos-usterke', 'Zgłoś usterkę'],
+  ['/app/zgloszenia', 'Moje zgłoszenia'],
+  ['/serwis', 'Mapa operacyjna'],
+  ['/serwis/zadania', 'Lista zadań'],
+  ['/serwis/skanuj', 'Skaner QR'],
+  ['/serwis/naprawy', 'Naprawy'],
+  ['/serwis/naprawy/7', 'Diagnostyka i naprawa'],
+  ['/admin', 'Dashboard'],
+  ['/admin/flota', 'Flota'],
+  ['/admin/flota/3', 'Edycja hulajnogi'],
+  ['/admin/wypozyczenia', 'Wypożyczenia'],
+  ['/admin/zgloszenia', 'Zgłoszenia awarii'],
+  ['/admin/uzytkownicy', 'Użytkownicy'],
+  ['/admin/cennik', 'Cennik i usługi'],
+  ['/admin/ustawienia', 'Ustawienia'],
+]
+
+describe('routes', () => {
+  it.each(SCREENS)('%s renders the "%s" placeholder', (path, heading) => {
+    renderApp(path)
+    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+    expect(screen.getByText('Wkrótce')).toBeInTheDocument()
+  })
+
+  it('renders the 404 page for unknown paths, also inside layout prefixes', () => {
+    renderApp('/nie-ma-takiej-strony')
+    expect(screen.getByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
+  })
+
+  it('renders 404 for unknown paths under /admin without the sidebar', () => {
+    renderApp('/admin/nic')
+    expect(screen.getByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Nawigacja administratora' })).toBeNull()
+  })
+
+  it('offers a way back from the 404 page', async () => {
+    renderApp('/xyz')
+    await userEvent.click(screen.getByRole('link', { name: 'Wróć na stronę główną' }))
+    expect(screen.getByRole('heading', { name: 'Strona główna' })).toBeInTheDocument()
+  })
+})
+
+describe('PublicLayout', () => {
+  it('links the top bar and footer, and navigates', async () => {
+    renderApp('/')
+    const bar = screen.getByRole('navigation', { name: 'Menu główne' })
+    expect(within(bar).getByRole('link', { name: 'Jak to działa' })).toHaveAttribute(
+      'href',
+      '/#jak-to-dziala',
+    )
+    expect(within(bar).getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '/pomoc#faq')
+    expect(within(bar).getByRole('link', { name: 'Kontakt' })).toHaveAttribute(
+      'href',
+      '/pomoc#kontakt',
+    )
+    expect(screen.getByRole('link', { name: 'Zaloguj się' })).toHaveAttribute('href', '/logowanie')
+    expect(screen.getByRole('link', { name: 'Załóż konto' })).toHaveAttribute(
+      'href',
+      '/rejestracja',
+    )
+
+    await userEvent.click(within(bar).getByRole('link', { name: 'Cennik' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Cennik' })).toBeInTheDocument()
+    expect(within(bar).getByRole('link', { name: 'Cennik' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    const footer = screen.getByRole('contentinfo')
+    expect(within(footer).getByText('kontakt@scootify.pl')).toBeInTheDocument()
+    await userEvent.click(within(footer).getByRole('link', { name: 'Mapa' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Mapa poglądowa' })).toBeInTheDocument()
+  })
+
+  it('toggles the mobile menu and closes it after navigating', async () => {
+    renderApp('/')
+    const toggle = screen.getByRole('button', { name: 'Otwórz menu' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('navigation', { name: 'Menu mobilne' })).toBeNull()
+
+    await userEvent.click(toggle)
+    const menu = screen.getByRole('navigation', { name: 'Menu mobilne' })
+    expect(screen.getByRole('button', { name: 'Zamknij menu' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+
+    await userEvent.click(within(menu).getByRole('link', { name: 'Mapa' }))
+    expect(screen.queryByRole('navigation', { name: 'Menu mobilne' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: 'Mapa poglądowa' })).toBeInTheDocument()
+  })
+})
+
+describe.each([
+  [
+    'ClientLayout',
+    '/app',
+    'Nawigacja klienta',
+    ['Przejazdy', 'Portfel', 'Profil'],
+    ['Historia przejazdów', 'Portfel', 'Profil'],
+  ],
+  [
+    'ServiceLayout',
+    '/serwis',
+    'Nawigacja serwisanta',
+    ['Zadania', 'Skanuj', 'Naprawy'],
+    ['Lista zadań', 'Skaner QR', 'Naprawy'],
+  ],
+  [
+    'AdminLayout',
+    '/admin',
+    'Nawigacja administratora',
+    ['Flota', 'Wypożyczenia', 'Zgłoszenia', 'Użytkownicy', 'Cennik i usługi', 'Ustawienia'],
+    ['Flota', 'Wypożyczenia', 'Zgłoszenia awarii', 'Użytkownicy', 'Cennik i usługi', 'Ustawienia'],
+  ],
+] as const)('%s', (_name, start, navLabel, links, headings) => {
+  it('navigates every link to its placeholder and marks the active one', async () => {
+    renderApp(start)
+    const nav = screen.getByRole('navigation', { name: navLabel })
+    for (const [i, link] of links.entries()) {
+      await userEvent.click(within(nav).getByRole('link', { name: link }))
+      expect(screen.getByRole('heading', { level: 1, name: headings[i] })).toBeInTheDocument()
+      expect(within(nav).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .filter((l) => l.hasAttribute('aria-current')),
+      ).toHaveLength(1)
+    }
+  })
+})
