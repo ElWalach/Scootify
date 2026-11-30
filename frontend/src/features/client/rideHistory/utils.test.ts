@@ -21,8 +21,9 @@ describe('parsePeriod', () => {
 
 describe('formatting', () => {
   it('formats amounts without the ",00" cents', () => {
-    expect(formatAmount(142)).toBe('142 zł')
-    expect(formatAmount(11.25)).toBe('11,25 zł')
+    // formatPLN separates the number from "zł" with a no-break space (U+00A0), so match any whitespace.
+    expect(formatAmount(142)).toMatch(/^142\szł$/)
+    expect(formatAmount(11.25)).toMatch(/^11,25\szł$/)
   })
 
   it('rounds the duration to whole minutes, at least 1 for a real ride', () => {
