@@ -378,7 +378,89 @@ _Not implemented yet._
 
 <!-- Filled by #22, #23. Replace this comment with the section; keep other sections untouched. -->
 
-_Not implemented yet._
+Every endpoint needs a logged-in user (`401 NIEZALOGOWANY` otherwise) and acts on that user only. Non-`GET` requests
+need `X-Requested-With: XMLHttpRequest` and `Content-Type: application/json`. Money is PLN, rounded HALF_UP to 2 decimals.
+`/api/me/reports` and `/api/me/last-scooter` are separate endpoints (see "Fault reports").
+
+### `GET /api/me/rides?okres=&strona=&liczba=`
+
+Ride history, newest first. Only finished rides count: `status` `zakonczony` or `nieoplacony` (active and cancelled
+rides are not listed). `okres` filters on the ride's start in Europe/Warsaw time: `ten_miesiac` (default),
+`poprzedni_miesiac` (previous calendar month) or `wszystkie`; anything else → `400 WALIDACJA` (`pola.okres`).
+Paging as in Conventions. `podsumowanie` covers the **whole** period, not just the returned page; `kwota` = sum of
+`koszt` + `oplataDodatkowa`.
+
+```json
+{ "elementy": [ { "id": 41, "rozpoczecie": "2026-11-12T09:05:00", "zakonczenie": "2026-11-12T09:14:00",
+    "czasSek": 540, "dystansKm": 1.8, "koszt": 8.3, "oplataDodatkowa": 0.0, "status": "zakonczony",
+    "hulajnoga": { "id": 3, "kodQr": "SC-0003" }, "skad": "Podgórze", "dokad": "Poza strefą" } ],
+  "strona": 1, "liczba": 20, "razem": 23,
+  "podsumowanie": { "liczba": 23, "km": 58.4, "kwota": 142.0 } }
+```
+
+`skad` / `dokad` name the `parkowanie` zone whose polygon contains the start / end point (if several overlap, the one
+whose centroid is nearest); `"Poza strefą"` when none does, `null` when the ride has no coordinates (stage-1 data).
+`czasSek` is `null` without an end time.
+
+### `GET /api/me/wallet`
+
+```json
+{ "saldo": 48.2,
+  "aktywnyPakiet": { "nazwa": "Pakiet 60 min", "pozostaleMinuty": 42, "waznyDo": "2026-12-20T10:00:00" },
+  "metodaPlatnosci": { "typ": "karta", "ostatnie4": "4242" } }
+```
+
+`aktywnyPakiet` is the newest purchased package that has not expired and still has minutes, else `null`;
+`pozostaleMinuty` / `waznyDo` are `null` for unlimited subscriptions / packages that never expire.
+`metodaPlatnosci` is a fictional card – there is no payment gateway.
+
+### `POST /api/me/wallet/topup`
+
+`{ "kwota": 50 }` – any amount from 5 to 500 PLN with at most 2 decimals (the UI offers 20/50/100 and a custom value).
+Simulated: the balance is credited immediately and a `doladowanie` transaction is written.
+
+- `200` `{ "saldo": 98.2 }`
+- `400 WALIDACJA` – missing / non-numeric / out-of-range / more than 2 decimals (`pola.kwota`).
+
+### `POST /api/me/wallet/packages`
+
+`{ "cennikId": 2 }` – buys an active price-list entry of type `pakiet` or `abonament` from the balance. Creates a
+`pakiety_uzytkownika` row (`pozostale_minuty` = the plan's minutes, valid for its `waznosc_dni`) and a `pakiet`
+transaction with a negative amount, all in one DB transaction.
+
+- `201` `{ "saldo": 18.21, "aktywnyPakiet": { "nazwa": "…", "pozostaleMinuty": 60, "waznyDo": "…" } }`
+- `400 WALIDACJA` – `cennikId` missing, or the entry is a `minutowy` plan (`pola.cennikId`).
+- `404 NIE_ZNALEZIONO` – no such (active) price-list entry.
+- `409 BRAK_SRODKOW` – balance lower than the price; nothing is changed.
+
+### `GET /api/me/transactions?strona=&liczba=`
+
+Wallet ledger, newest first, paged. `typ` is `doladowanie | przejazd | pakiet | kara`; `kwota` is positive for money in,
+negative for money out.
+
+```json
+{ "elementy": [ { "id": 9, "typ": "pakiet", "kwota": -29.99, "opis": "Pakiet 60 min", "utworzono": "2026-11-08T18:30:00" } ],
+  "strona": 1, "liczba": 20, "razem": 12 }
+```
+
+### `PATCH /api/me`
+
+Partial profile update; send any of `imieNazwisko`, `email`, `telefon`, `powiadomienia` (boolean, e-mail/push
+notifications). Fields are validated exactly like registration; the e-mail is trimmed and lower-cased. `login` never
+changes (the old login keeps working next to the new e-mail).
+
+- `200` – the `User` object (see Auth) plus `"powiadomienia": true|false`.
+- `400 WALIDACJA` – invalid fields in `pola`, or none of the fields sent.
+- `409 KONFLIKT` with `pola.email` – the e-mail belongs to another account.
+
+### `POST /api/me/password`
+
+`{ "obecne": "…", "nowe": "…", "nowe2": "…" }`
+
+- `204` – password changed; the session id is rotated (new `Set-Cookie: JSESSIONID`), the session stays logged in.
+- `400 WALIDACJA` – `obecne` wrong or missing, `nowe` shorter than 12 / longer than 128 chars or equal to `obecne`,
+  `nowe2` different from `nowe` (`pola`).
+- `429 ZA_DUZO_ZAPYTAN` – 5 wrong current passwords within 10 minutes.
 
 ## Fault reports – `/api/reports`
 
