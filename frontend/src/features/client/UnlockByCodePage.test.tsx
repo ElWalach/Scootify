@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { catalogHandlers } from '../../test/fixtures/catalog'
 import { loggedInAs } from '../../test/fixtures/auth'
 import { accountHandlers } from '../../test/fixtures/account'
@@ -11,11 +11,13 @@ import { server } from '../../test/server'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
-const renderUnlockByCode = () => {
-  server.use(...loggedInAs('klient'), ...catalogHandlers, ...accountHandlers, scooterSearchHandler)
-  const rendered = renderApp('/app/odblokuj')
-  return rendered
-}
+// Defaults first in one call: within a call the first handler wins, and the search must beat the catalog's
+// GET /api/scooters. Tests add their own overrides afterwards, which take priority.
+beforeEach(() => {
+  server.use(...loggedInAs('klient'), scooterSearchHandler, ...catalogHandlers, ...accountHandlers)
+})
+
+const renderUnlockByCode = () => renderApp('/app/odblokuj')
 
 describe('UnlockByCodePage', () => {
   it('finds the scooter by its code (case-insensitive) and opens the unlock screen', async () => {

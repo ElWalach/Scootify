@@ -16,6 +16,8 @@ vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 beforeEach(() => {
   // Real time still flows (waitFor and MSW keep working), but the unlock steps are advanced explicitly.
   vi.useFakeTimers({ shouldAdvanceTime: true })
+  // Defaults go in first: a test's own server.use() below is added later, so it takes priority over them.
+  server.use(...loggedInAs('klient'), ...catalogHandlers, ...accountHandlers)
 })
 
 afterEach(() => {
@@ -32,10 +34,7 @@ const stubReducedMotion = (matches: boolean) =>
     media: query,
   }))
 
-const renderUnlock = (route = '/app/odblokuj/1') => {
-  server.use(...loggedInAs('klient'), ...catalogHandlers, ...accountHandlers)
-  return renderApp(route)
-}
+const renderUnlock = (route = '/app/odblokuj/1') => renderApp(route)
 
 /** Active ride answers `204` until the rent succeeded, then the ride (stateful like the API). */
 const rideAfterRent = (gate?: Promise<void>) => {
@@ -76,12 +75,14 @@ describe('UnlockPage – preview', () => {
   })
 
   it('waits for the wallet before showing what the user confirms', async () => {
+    let walletRequested = false
     let answerWallet!: () => void
     const walletGate = new Promise<void>((resolve) => {
       answerWallet = resolve
     })
     server.use(
       http.get('/api/me/wallet', async () => {
+        walletRequested = true
         await walletGate
         return HttpResponse.json({
           saldo: 48.2,
@@ -92,7 +93,14 @@ describe('UnlockPage – preview', () => {
     )
     renderUnlock()
 
+    // The wallet request is in flight and held; the other queries get time to settle.
+    await waitFor(() => expect(walletRequested).toBe(true))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(screen.queryByRole('heading', { name: 'Odblokuj hulajnogę' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Odblokuj hulajnogę' })).toBeNull()
+
     answerWallet()
     expect(await confirmButton()).toBeEnabled()
     expect(screen.getByText(/^48,20\szł$/)).toBeInTheDocument()

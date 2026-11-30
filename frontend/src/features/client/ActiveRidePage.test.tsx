@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountHandlers } from '../../test/fixtures/account'
 import { apiError, loggedInAs } from '../../test/fixtures/auth'
 import { catalogHandlers } from '../../test/fixtures/catalog'
@@ -14,10 +14,12 @@ vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
 const CONFLICT_MESSAGE = 'Przejazd jest już zakończony albo zmienił stan. Odświeżyliśmy dane.'
 
-const renderRide = (route = '/app/przejazd') => {
+// Defaults go in before each test, so the overrides a test adds later take priority over them.
+beforeEach(() => {
   server.use(...loggedInAs('klient'), ...catalogHandlers, ...accountHandlers)
-  return renderApp(route)
-}
+})
+
+const renderRide = (route = '/app/przejazd') => renderApp(route)
 
 afterEach(() => {
   vi.restoreAllMocks()
