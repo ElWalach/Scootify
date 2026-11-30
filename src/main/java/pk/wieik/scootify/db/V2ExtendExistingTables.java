@@ -7,8 +7,13 @@ import java.util.List;
 
 /**
  * Migration 2: extends the stage-1 tables with the stage-2 domain columns. {@code hulajnogi} is rebuilt because its
- * status CHECK changes ({@code zarezerwowana}); {@code przejazdy} and the others only gain columns. Rides that
- * existed in stage 1 get {@code status = 'zakonczony'} through the column default.
+ * status CHECK changes ({@code zarezerwowana}); {@code przejazdy} and the others only gain columns.
+ *
+ * <p>Stage-1 rides are converted as follows: finished rides ({@code zakonczenie} set) get
+ * {@code status = 'zakonczony'} through the column default; rides that never ended (stage-1 "in progress") become
+ * {@code 'anulowany'} because they cannot be billed and must not occupy the partial unique indexes. Stage-1 times
+ * used {@code yyyy-MM-dd HH:mm}; {@code rozpoczecie} and {@code zakonczenie} are normalised to ISO
+ * {@code yyyy-MM-dd'T'HH:mm:ss} (idempotent, NULLs untouched).
  */
 final class V2ExtendExistingTables implements Migration {
     @Override
@@ -51,6 +56,14 @@ final class V2ExtendExistingTables implements Migration {
             st.execute("ALTER TABLE przejazdy ADD COLUMN dystans_km REAL NOT NULL DEFAULT 0");
             st.execute("ALTER TABLE przejazdy ADD COLUMN oplata_dodatkowa REAL NOT NULL DEFAULT 0");
             st.execute("ALTER TABLE przejazdy ADD COLUMN pakiet_id INTEGER");
+            st.execute("UPDATE przejazdy SET status = 'anulowany' WHERE zakonczenie IS NULL");
+            for (String column : new String[] {"rozpoczecie", "zakonczenie"}) {
+                st.execute("UPDATE przejazdy SET " + column + " = CASE "
+                        + "WHEN length(replace(" + column + ", ' ', 'T')) = 16 "
+                        + "THEN replace(" + column + ", ' ', 'T') || ':00' "
+                        + "ELSE replace(" + column + ", ' ', 'T') END "
+                        + "WHERE " + column + " IS NOT NULL");
+            }
             st.execute("CREATE INDEX idx_przejazdy_status ON przejazdy(status)");
             st.execute("CREATE UNIQUE INDEX uq_przejazdy_aktywny_uzytkownik ON przejazdy(uzytkownik_id) "
                     + "WHERE status IN ('aktywny', 'wstrzymany')");

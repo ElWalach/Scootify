@@ -72,13 +72,15 @@ class SchemaV2Test {
     }
 
     @Test
-    void stageOneDataSurvivesAndRidesBecomeFinished() throws Exception {
+    void stageOneDataSurvivesFinishedRidesKeptAndOpenRidesCancelled() throws Exception {
         new Migrator(Migrations.all().subList(0, 1)).migrate(c);
         seedBasics();
         exec("INSERT INTO hulajnogi (kod_qr, model_id, strefa_id, bateria, status, szerokosc, dlugosc) "
                 + "VALUES ('Q3', 1, 1, 10, 'w_uzyciu', 50.1, 19.8)");
         exec("INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, zakonczenie, koszt) "
                 + "VALUES (1, 1, '2025-01-01T10:00:00', '2025-01-01T10:10:00', 5)");
+        exec("INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, zakonczenie, koszt) "
+                + "VALUES (2, 2, '2026-11-20 08:15', '2026-11-20 08:32', 9.3)"); // stage-1 time format
         exec("INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, koszt) "
                 + "VALUES (2, 3, '2025-01-02T10:00:00', 0)"); // stage-1 "open" ride
 
@@ -91,6 +93,12 @@ class SchemaV2Test {
         assertEquals(1, count("SELECT COUNT(*) FROM strefy WHERE typ = 'parkowanie'"));
         assertEquals(2, count("SELECT COUNT(*) FROM przejazdy WHERE status = 'zakonczony' AND dystans_km = 0 "
                 + "AND oplata_dodatkowa = 0 AND pakiet_id IS NULL"));
+        assertEquals(1, count("SELECT COUNT(*) FROM przejazdy WHERE status = 'anulowany' AND zakonczenie IS NULL "
+                + "AND rozpoczecie = '2025-01-02T10:00:00'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM przejazdy WHERE rozpoczecie = '2026-11-20T08:15:00' "
+                + "AND zakonczenie = '2026-11-20T08:32:00' AND status = 'zakonczony'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM przejazdy WHERE rozpoczecie = '2025-01-01T10:00:00' "
+                + "AND zakonczenie = '2025-01-01T10:10:00'"), "already-ISO values stay untouched");
         assertEquals(1, count("SELECT COUNT(*) FROM przejazdy WHERE koszt = 5 AND zakonczenie IS NOT NULL"));
     }
 
