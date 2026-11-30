@@ -32,7 +32,7 @@ export function Badge({ tone = 'neutral', dot = true, className, children }: Bad
 export type ScooterStatus =
   'dostepna' | 'zarezerwowana' | 'w_uzyciu' | 'do_naladowania' | 'w_serwisie'
 export type Priority = 'niski' | 'sredni' | 'wysoki' | 'pilne'
-export type ReportStatus = 'nowe' | 'w_trakcie' | 'rozwiazane'
+export type ReportStatus = 'nowe' | 'przypisane' | 'w_naprawie' | 'rozwiazane'
 
 type Mapped = { label: string; tone: BadgeTone }
 
@@ -53,7 +53,8 @@ export const PRIORITY: Record<Priority, Mapped> = {
 
 export const REPORT_STATUS: Record<ReportStatus, Mapped> = {
   nowe: { label: 'Nowe', tone: 'danger' },
-  w_trakcie: { label: 'W trakcie', tone: 'warning' },
+  przypisane: { label: 'Przypisane', tone: 'info' },
+  w_naprawie: { label: 'W naprawie', tone: 'warning' },
   rozwiazane: { label: 'Rozwiązane', tone: 'success' },
 }
 

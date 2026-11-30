@@ -41,7 +41,8 @@ describe('PriorityBadge / ReportStatusBadge', () => {
 
   it.each<[ReportStatus, string]>([
     ['nowe', 'Nowe'],
-    ['w_trakcie', 'W trakcie'],
+    ['przypisane', 'Przypisane'],
+    ['w_naprawie', 'W naprawie'],
     ['rozwiazane', 'Rozwiązane'],
   ])('labels report status %s', (status, label) => {
     render(<ReportStatusBadge status={status} />)
