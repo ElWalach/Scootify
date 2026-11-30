@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { QueryClient } from '@tanstack/react-query'
 import { meKey } from './auth'
 import { apiFetch } from './client'
-import type { BuyPackageResponse, Page, Transaction, Wallet } from './types'
+import type { BuyPackageResponse, Page, Transaction, User, Wallet } from './types'
 
 /**
  * Hooks for `/api/me/*` (docs/api.md "My account"), one section per area: Wallet, then (added by later tickets)
@@ -67,5 +67,47 @@ export function useTransactions() {
       }),
     getNextPageParam: (last) =>
       last.strona * last.liczba < last.razem ? last.strona + 1 : undefined,
+  })
+}
+
+// ── Profile & password ──
+
+/**
+ * `User` plus `powiadomienia`. `PATCH /api/me` returns the flag; `GET /api/auth/me` does not, so until a
+ * profile save the flag is unknown (`undefined`) and the UI assumes the database default (`true`).
+ */
+export type MeWithNotifications = User & { powiadomienia?: boolean }
+
+/** `PATCH /api/me` body: any subset of the profile fields. */
+export type ProfileUpdate = {
+  imieNazwisko?: string
+  email?: string
+  telefon?: string
+  powiadomienia?: boolean
+}
+
+/** `POST /api/me/password` body. */
+export type PasswordChange = { obecne: string; nowe: string; nowe2: string }
+
+/**
+ * `PATCH /api/me` → the updated user (+ `powiadomienia`). The answer is merged into the `me` cache so the header
+ * and forms show the new data. Errors: 400 WALIDACJA (`pola`), 409 KONFLIKT (`pola.email`).
+ */
+export function useUpdateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ProfileUpdate) =>
+      apiFetch<MeWithNotifications>('/me', { method: 'PATCH', body }),
+    onSuccess: (updated) =>
+      queryClient.setQueryData<MeWithNotifications | null>(meKey, (old) =>
+        old ? { ...old, ...updated } : old,
+      ),
+  })
+}
+
+/** `POST /api/me/password` (204). Errors: 400 WALIDACJA (`pola.obecne|nowe|nowe2`), 429 ZA_DUZO_ZAPYTAN. */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: PasswordChange) => apiFetch<void>('/me/password', { method: 'POST', body }),
   })
 }
