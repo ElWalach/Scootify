@@ -4,6 +4,7 @@ import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
 import pk.wieik.scootify.db.Database;
+import pk.wieik.scootify.db.DevSeeder;
 import pk.wieik.scootify.repository.UserRepository;
 
 @WebListener
@@ -14,6 +15,10 @@ public class AppListener implements ServletContextListener {
             Database.initialize();
             event.getServletContext().log("SQLite: " + Database.getDatabaseFile());
             System.out.println("SQLite: " + Database.getDatabaseFile());
+
+            if (DevSeeder.runIfEnabled()) {
+                event.getServletContext().log("Wczytano dane deweloperskie (SCOOTIFY_SEED)");
+            }
 
             String login = System.getenv("ADMIN_LOGIN");
             String password = System.getenv("ADMIN_PASSWORD");

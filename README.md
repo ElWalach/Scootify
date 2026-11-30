@@ -51,3 +51,20 @@ Needs only a JDK 17+. Starts the backend on embedded Tomcat 11 at <http://localh
 
 The SQLite file is taken from `-Dscootify.db.path=...`, then env `SCOOTIFY_DB_PATH`, then `~/data/scootify/scootify.db`.
 Run all tests with `./mvnw -B verify`.
+
+## Dev accounts
+
+`DevServer` fills an **empty** database with demo data (50 scooters in Kraków, zones, pricing, ride history, fault
+reports, service tasks). Opt out with `-Dscootify.seed=false`; with Tomcat outside `DevServer` set `SCOOTIFY_SEED=true`
+(or `-Dscootify.seed=true`). Seeding is skipped when the `hulajnogi` table already has rows; delete the SQLite file to
+start over. Never enable it in production – the password is public.
+
+All accounts use the password `Scootify2026!`:
+
+| Login         | Role          | Notes                       |
+|---------------|---------------|-----------------------------|
+| `admin`       | administrator | Anna Nowak                  |
+| `serwis`      | serwisant     | Piotr Wiśniewski            |
+| `JanKowalski` | klient        | wallet 50,00 zł, ride history |
+| `AnnaNowak`   | klient        | wallet 12,50 zł, ride history |
+| `zablokowany` | klient        | blocked account             |
