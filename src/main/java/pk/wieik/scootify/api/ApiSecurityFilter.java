@@ -54,6 +54,16 @@ public class ApiSecurityFilter implements Filter {
         // Decoded + normalised by the container (unlike getRequestURI), so prefix checks can't be dodged.
         String path = req.getServletPath() + (req.getPathInfo() == null ? "" : req.getPathInfo());
         Optional<CurrentUser> user = Sessions.currentUser(req);
+        Optional<UserStatusRepository.State> account = Optional.empty();
+        if (user.isPresent() && !LOGOUT_PATH.equals(path)) {
+            account = users.state(user.get().id());
+            if (account.isEmpty()) { // account deleted since login
+                HttpSession session = req.getSession(false);
+                if (session != null) session.invalidate();
+                throw ApiException.niezalogowany();
+            }
+            user = refreshRole(req, user.get(), account.get().uprawnienia());
+        }
 
         if (isUnder(path, "/api/me") || isUnder(path, "/api/rides")) {
             if (user.isEmpty()) throw ApiException.niezalogowany();
@@ -65,15 +75,20 @@ public class ApiSecurityFilter implements Filter {
             if (!user.get().isAdministrator()) throw ApiException.brakUprawnien();
         }
 
-        if (user.isPresent() && !LOGOUT_PATH.equals(path)) {
-            Optional<Boolean> blocked = users.isBlocked(user.get().id());
-            if (blocked.isEmpty()) { // account deleted since login
-                HttpSession session = req.getSession(false);
-                if (session != null) session.invalidate();
-                throw ApiException.niezalogowany();
-            }
-            if (blocked.get()) throw ApiException.brakUprawnien("Twoje konto zostało zablokowane.");
+        if (account.isPresent() && account.get().zablokowany()) {
+            throw ApiException.brakUprawnien("Twoje konto zostało zablokowane.");
         }
+    }
+
+    /**
+     * The role is cached in the session at login. When an administrator changes it, the session value is updated
+     * here so the change applies on the user's next request (no re-login needed).
+     */
+    private static Optional<CurrentUser> refreshRole(HttpServletRequest req, CurrentUser user, int uprawnienia) {
+        if (user.rola().equals(CurrentUser.rolaFor(uprawnienia))) return Optional.of(user);
+        HttpSession session = req.getSession(false);
+        if (session != null) session.setAttribute("uprawnienia", uprawnienia);
+        return Sessions.currentUser(req);
     }
 
     private static boolean isUnder(String path, String prefix) {
