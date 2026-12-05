@@ -16,13 +16,12 @@ type Props = { value: LatLng; onChange: (point: LatLng) => void }
 /** Small map where a click sets the scooter's coordinates. The lat/lng inputs are the keyboard-friendly path. */
 export function LocationPicker({ value, onChange }: Props) {
   return (
-    <div className="bg-map rounded-btn relative h-56 overflow-hidden">
-      <MapContainer
-        center={value}
-        zoom={15}
-        className="size-full"
-        aria-label="Mapa – kliknij, aby ustawić lokalizację"
-      >
+    <div
+      role="region"
+      aria-label="Mapa – kliknij, aby ustawić lokalizację"
+      className="bg-map rounded-btn relative h-56 overflow-hidden"
+    >
+      <MapContainer center={value} zoom={15} className="size-full">
         <TileLayer attribution={ATTRIBUTION} url={import.meta.env.VITE_TILE_URL || OSM_TILE_URL} />
         <ClickToPick onPick={onChange} />
         <CircleMarker

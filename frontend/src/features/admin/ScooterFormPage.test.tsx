@@ -7,6 +7,7 @@ import { adminScooterFixture, fleetHandlers, historyFixture } from '../../test/f
 import { apiError, loggedInAs } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 // The map picker needs a click on the Leaflet map: capture the handler the picker registers.
 const picker = vi.hoisted(() => ({
@@ -77,6 +78,8 @@ describe('ScooterFormPage – create (/admin/flota/nowa)', () => {
     expect(screen.getByText('Wybierz model.')).toBeInTheDocument()
     expect(screen.getByText('Wybierz strefę.')).toBeInTheDocument()
     expect(posts).toHaveLength(0)
+
+    await expectNoAxeViolations()
   })
 
   it('posts the form with an automatic code and navigates to the new scooter', async () => {

@@ -7,6 +7,7 @@ import { repairHandlers, staffReportFixture } from '../../test/fixtures/service/
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import RepairsPage from './RepairsPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 beforeEach(() => server.use(...loggedInAs('serwisant'), ...repairHandlers))
 
@@ -19,6 +20,8 @@ describe('RepairsPage – groups', () => {
     const mineGroup = screen.getByRole('list', { name: 'Przypisane do mnie' })
     expect(within(mineGroup).getByText('Uszkodzony hamulec')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'W naprawie' })).not.toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('asks for my reports by my user id and for the new ones by status', async () => {

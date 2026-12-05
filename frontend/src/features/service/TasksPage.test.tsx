@@ -12,6 +12,7 @@ import {
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import TasksPage from './TasksPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 beforeEach(() => server.use(...serviceTaskHandlers))
 
@@ -32,6 +33,8 @@ describe('TasksPage – progress', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '7')
     expect(bar).toHaveAttribute('aria-valuemax', '18')
     expect(bar).toHaveAttribute('aria-valuetext', '7 z 18 wykonanych')
+
+    await expectNoAxeViolations()
   })
 
   it('shows zero progress for an empty day without dividing by zero', async () => {

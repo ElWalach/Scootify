@@ -43,6 +43,7 @@ export default function ActiveRidePage() {
           <ErrorState
             message="Nie udało się pobrać aktywnego przejazdu."
             onRetry={() => activeRide.refetch()}
+            headingLevel="h2"
           />
         </Frame>
       )
@@ -52,6 +53,7 @@ export default function ActiveRidePage() {
         <EmptyState
           title="Nie masz aktywnego przejazdu"
           description="Znajdź wolną hulajnogę na mapie i odblokuj ją."
+          headingLevel="h2"
           action={
             <Button as={Link} to="/app" variant="outline">
               Znajdź hulajnogę

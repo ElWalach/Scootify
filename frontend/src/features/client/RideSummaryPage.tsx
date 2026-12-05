@@ -18,6 +18,7 @@ export default function RideSummaryPage() {
         <EmptyState
           title="Nie mamy szczegółów tego przejazdu"
           description="Podsumowanie pokazujemy zaraz po zakończeniu przejazdu. Znajdziesz je w historii przejazdów."
+          headingLevel="h2"
           action={
             <Button as={Link} to="/app/przejazdy" variant="outline">
               Historia przejazdów

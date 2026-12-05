@@ -47,6 +47,8 @@ export type ScooterMapProps<T extends MapPin = Scooter> = {
   className?: string
   /** Extra layers/controls rendered inside the map (e.g. `LocateButton`). */
   children?: ReactNode
+  /** Zoom +/- buttons (top right). Pages with an overlay under that corner turn them off; pinch-zoom still works. */
+  zoomControl?: boolean
 }
 
 function Recenter({ center }: { center: LatLng }) {
@@ -119,11 +121,15 @@ export function ScooterMap<T extends MapPin = Scooter>({
   fill = false,
   className,
   children,
+  zoomControl = true,
 }: ScooterMapProps<T>) {
   const zoneTypes = useMemo(() => [...new Set(zones.map((z) => z.typ))] as ZoneType[], [zones])
 
   return (
+    // The region is the landmark for the map; `aria-label` is not allowed on the Leaflet div itself.
     <div
+      role="region"
+      aria-label="Mapa hulajnóg"
       className={clsx(
         'bg-map isolate overflow-hidden',
         fill ? 'absolute inset-0' : 'relative min-h-64 w-full',
@@ -135,10 +141,11 @@ export function ScooterMap<T extends MapPin = Scooter>({
         zoom={DEFAULT_ZOOM}
         zoomControl={false}
         className="bg-map absolute inset-0"
-        aria-label="Mapa hulajnóg"
       >
         <TileLayer attribution={ATTRIBUTION} url={import.meta.env.VITE_TILE_URL || OSM_TILE_URL} />
-        <ZoomControl position="topright" zoomInTitle="Przybliż" zoomOutTitle="Oddal" />
+        {zoomControl && (
+          <ZoomControl position="topright" zoomInTitle="Przybliż" zoomOutTitle="Oddal" />
+        )}
         <Recenter center={center} />
         {zones.length > 0 && <ZoneLayer zones={zones} />}
         {scooters.map((scooter) => {

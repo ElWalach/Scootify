@@ -7,6 +7,7 @@ import { rentalFixture, rentalsFixture } from '../../test/fixtures/admin/rentals
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import RentalsPage from './RentalsPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 /** Query strings of every list request the page made, in order. */
 let requests: URLSearchParams[] = []
@@ -57,6 +58,8 @@ describe('RentalsPage', () => {
     expect(within(rows[4]).getByText('Nieopłacone')).toBeInTheDocument()
     expect(within(rows[5]).getByText('Anulowane')).toBeInTheDocument()
     expect(within(rows[5]).getByText('0,00 zł')).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('sends the status chip as a filter, marks it pressed and writes it to the URL', async () => {

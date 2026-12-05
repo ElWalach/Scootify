@@ -7,6 +7,7 @@ import { pageOf } from '../../test/fixtures/catalog'
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import ReportsBoardPage from './ReportsBoardPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 /** Column = the `<section>` labelled by its heading; the name is the label plus the count ("Nowe2"). */
 const columnOf = (label: string) =>
@@ -30,6 +31,8 @@ describe('ReportsBoardPage – board', () => {
     expect(within(columnOf('Rozwiązane')).getByText('Ewa Mazur')).toBeInTheDocument()
     expect(within(await cardOf('SC-0311')).getByText('Pilne')).toBeInTheDocument()
     expect(within(await cardOf('SC-0311')).getByText('Anna Nowak · 12 min')).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('assigns a serwisant from the details dialog and moves the card to Przypisane', async () => {

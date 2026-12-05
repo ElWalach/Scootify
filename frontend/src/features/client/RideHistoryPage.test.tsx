@@ -12,6 +12,7 @@ import {
 } from '../../test/fixtures/rideHistory'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 beforeEach(() => {
   // Fixed "now" so the Dziś/Wczoraj labels and the fixed older dates never depend on the real clock.
@@ -54,6 +55,8 @@ describe('RideHistoryPage', () => {
     expect(day('Wczoraj').getByText('AGH → Bronowice')).toBeInTheDocument()
     expect(day('12 lis').getByText('Podgórze → Poza strefą')).toBeInTheDocument()
     expect(day('10 lis').getByText('Rynek → Nowa Huta')).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('marks a ride with an extra charge with a penalty badge', async () => {

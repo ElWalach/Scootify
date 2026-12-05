@@ -27,7 +27,18 @@ type PricingSectionProps = {
   className?: string
 }
 
-function PricingCard({ plan, ctaTo }: { plan: Pricing; ctaTo: string }) {
+/** Plan names and the error state sit one level below the section heading (`h1` on /cennik, `h2` on home). */
+type ItemHeading = 'h2' | 'h3'
+
+function PricingCard({
+  plan,
+  ctaTo,
+  headingLevel: Heading,
+}: {
+  plan: Pricing
+  ctaTo: string
+  headingLevel: ItemHeading
+}) {
   return (
     <li
       className={clsx(
@@ -40,7 +51,7 @@ function PricingCard({ plan, ctaTo }: { plan: Pricing; ctaTo: string }) {
           Najpopularniejszy
         </Badge>
       )}
-      <h3 className="text-h3 text-ink">{plan.nazwa}</h3>
+      <Heading className="text-h3 text-ink">{plan.nazwa}</Heading>
       <p className="flex items-baseline gap-2">
         <span className="text-h1 text-brand font-display">{formatPrice(plan.cena)}</span>
         <span className="text-body-ui text-muted">{UNIT[plan.typ]}</span>
@@ -95,6 +106,7 @@ export function PricingSection({
   const pricing = usePricing()
   const Heading = headingLevel
   const headingId = `${id}-heading`
+  const itemHeading: ItemHeading = headingLevel === 'h1' ? 'h2' : 'h3'
 
   return (
     <section id={id} aria-labelledby={headingId} className={clsx('bg-surface py-16', className)}>
@@ -111,11 +123,12 @@ export function PricingSection({
               title="Nie udało się pobrać cennika"
               message="Spróbuj ponownie za chwilę."
               onRetry={() => void pricing.refetch()}
+              headingLevel={itemHeading}
             />
           ) : (
             <ul className="grid items-start gap-6 md:grid-cols-3">
               {pricing.data.map((plan) => (
-                <PricingCard key={plan.id} plan={plan} ctaTo={ctaTo} />
+                <PricingCard key={plan.id} plan={plan} ctaTo={ctaTo} headingLevel={itemHeading} />
               ))}
             </ul>
           )}

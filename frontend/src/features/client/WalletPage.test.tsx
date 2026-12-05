@@ -7,6 +7,7 @@ import { accountHandlers, transactionFixture, walletFixture } from '../../test/f
 import { apiError, loggedInAs } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 beforeEach(() => {
   server.use(...loggedInAs('klient'), ...catalogHandlers, ...accountHandlers)
@@ -54,6 +55,8 @@ describe('WalletPage', () => {
     expect(screen.getByText(/^−11,25\szł$/)).toBeInTheDocument()
     expect(screen.getByText(/^\+50,00\szł$/)).toHaveClass('text-success-fg')
     expect(screen.getByText(/^−29,99\szł$/)).not.toHaveClass('text-success-fg')
+
+    await expectNoAxeViolations()
   })
 
   it('quick top-up (default 50 zł) confirms, posts and updates the balance', async () => {

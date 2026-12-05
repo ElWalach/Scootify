@@ -7,6 +7,7 @@ import { apiError, loggedInAs } from '../../test/fixtures/auth'
 import { pageOf } from '../../test/fixtures/catalog'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 beforeEach(() => {
   server.use(...loggedInAs('administrator'), ...fleetHandlers)
@@ -50,6 +51,8 @@ describe('FleetPage', () => {
       'aria-pressed',
       'true',
     )
+
+    await expectNoAxeViolations()
   })
 
   it('reads the filters from the URL (shareable links)', async () => {

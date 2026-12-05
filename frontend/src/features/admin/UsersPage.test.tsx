@@ -6,6 +6,7 @@ import { adminUserFixture, adminUsersHandlers } from '../../test/fixtures/admin/
 import { apiError, loggedInAs, userFixture } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 let store: ReturnType<typeof adminUsersHandlers>
 
@@ -46,6 +47,8 @@ describe('UsersPage – list', () => {
     expect(krzysztof.getByText(/^−21,28\szł$/)).toBeInTheDocument()
 
     expect(screen.getByText('Pokazano 1–6 z 6 użytkowników')).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('filters by role with the role chips', async () => {

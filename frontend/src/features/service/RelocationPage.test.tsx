@@ -9,6 +9,7 @@ import { server } from '../../test/server'
 import { fireMapClick } from '../../test/mockReactLeaflet'
 import { uploadFile } from '../../test/files'
 import RelocationPage from './RelocationPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -88,6 +89,8 @@ describe('RelocationPage – screen', () => {
     expect(within(await vehicleRow('SC-0555')).getByText('Dostarczona')).toBeInTheDocument()
     expect(within(await vehicleRow('SC-0761')).getByText('W vanie')).toBeInTheDocument()
     expect(within(await vehicleRow('SC-0640')).getByText(/^Do pobrania · /)).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('draws the route line from the serwisant to the next stop', async () => {

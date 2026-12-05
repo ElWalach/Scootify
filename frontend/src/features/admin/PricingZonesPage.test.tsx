@@ -8,6 +8,7 @@ import { apiError } from '../../test/fixtures/auth'
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import PricingZonesPage from './PricingZonesPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -92,6 +93,8 @@ describe('PricingZonesPage – Cennik tab', () => {
     const subscription = within(card('Abonament'))
     expect(subscription.getByText('Nieaktywna')).toBeInTheDocument()
     expect(subscription.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+
+    await expectNoAxeViolations()
   })
 
   it('switches a tariff off and on through PATCH and shows the new state', async () => {

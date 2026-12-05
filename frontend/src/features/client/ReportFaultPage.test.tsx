@@ -8,6 +8,7 @@ import { reportFixture, reportHandlers } from '../../test/fixtures/reports'
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import ReportFaultPage from './ReportFaultPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 const apiError = (status: number, kod: string, komunikat: string, pola = {}) =>
   HttpResponse.json({ blad: { kod, komunikat, pola } }, { status })
@@ -31,6 +32,8 @@ describe('ReportFaultPage – scooter prefill', () => {
     renderPage()
     expect(await screen.findByText('SC-0427')).toBeInTheDocument()
     expect(screen.getByText('Ostatni przejazd')).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('prefers the ?hulajnoga= id over the last ride', async () => {

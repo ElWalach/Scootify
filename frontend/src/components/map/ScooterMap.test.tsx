@@ -21,6 +21,11 @@ describe('ScooterMap', () => {
     ).toBeInTheDocument()
   })
 
+  it('is a named region landmark, so the map label is not put on a plain div', () => {
+    render(<ScooterMap scooters={fixtureScooters} />)
+    expect(screen.getByRole('region', { name: 'Mapa hulajnóg' })).toBeInTheDocument()
+  })
+
   it('uses generic labels when details are hidden', () => {
     render(<ScooterMap scooters={fixtureScooters} hideDetails />)
     expect(screen.queryByRole('button', { name: /SC-0427/ })).toBeNull()
