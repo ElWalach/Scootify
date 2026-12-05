@@ -24,6 +24,52 @@ the same PR and say why in the description.
 - The stage-1 server-rendered servlets were retired in #49; their behaviour is recorded in `docs/stage1.md`.
   Do not add HTML servlets.
 
+### Runtime diagram
+
+Requests flow top to bottom through one layer each; the servlets never touch JDBC directly. The two filters
+run before every `/api/*` servlet (`ApiSecurityFilter`) or for every page request (`SpaFallbackFilter`).
+
+```mermaid
+flowchart TB
+  SPA["Browser: React SPA<br/>(frontend/, Vite build)"]
+  subgraph Tomcat["Tomcat 11 · context /scootify · scootify.war"]
+    direction TB
+    SPAF["SpaFallbackFilter (/*)<br/>static files, SPA routes → index.html"]
+    SEC["ApiSecurityFilter (/api/*)<br/>CSRF header · role guard · blocked users"]
+    API["api/ servlets<br/>HTTP + JSON only (Gson, Json helper)"]
+    SVC["service/<br/>business rules, transactions"]
+    REPO["repository/<br/>PreparedStatement SQL"]
+    DB["db/ Database + Migrations<br/>JDBC, sqlite-jdbc"]
+    LIS["web/AppListener (startup)<br/>migrations · dev seed · simulation"]
+  end
+  SQLITE[("SQLite file<br/>scootify.db")]
+  UPLOADS[("uploads/<br/>photos, next to the DB file")]
+
+  SPA -- "GET /scootify/… (HTML, JS, CSS)" --> SPAF
+  SPA -- "fetch /scootify/api/* (JSON, JSESSIONID)" --> SEC
+  SEC --> API --> SVC --> REPO --> DB --> SQLITE
+  SVC -- "UploadStore" --> UPLOADS
+  LIS -. at context startup .-> DB
+```
+
+### Packaging and dev setup
+
+`./mvnw package` produces one WAR: the `frontend` profile (active by default) builds the SPA with Node 24 and
+copies `frontend/dist` into the WAR root, next to the servlet classes. `-Pskip-frontend` drops the SPA and Node.
+In development the backend runs without a WAR (`DevServer`, test scope) and Vite serves the UI on its own port.
+
+```mermaid
+flowchart LR
+  FE["frontend/ src<br/>React + Vite"] -- "frontend-maven-plugin<br/>Node 24 · npm ci · vite build<br/>VITE_BASE=/scootify/" --> DIST["frontend/dist"]
+  JAVA["src/main/java<br/>servlets · services · repositories"] -- "javac --release 17" --> WAR
+  DIST -- "maven-war-plugin<br/>copied into WAR root" --> WAR[("target/scootify.war")]
+  WAR -- "deploy as /scootify" --> TOMCAT["Tomcat 11<br/>(IntelliJ run configuration or standalone)"]
+
+  DEVS["DevServer (test scope)<br/>embedded Tomcat :8080/scootify"]
+  VITE["Vite dev server :5173<br/>proxies /api to :8080/scootify"]
+  VITE -- "/api" --> DEVS
+```
+
 ## 2. Backend conventions
 
 **Packages** (`pk.wieik.scootify`): `db`, `auth`, `repository`, `service`, `api` (REST servlets + filters + JSON
