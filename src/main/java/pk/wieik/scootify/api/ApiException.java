@@ -64,6 +64,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(409, "KONFLIKT", komunikat, Map.of());
     }
 
+    /** 422: the vehicle is not where the operation needs it to be (e.g. outside the target zone). */
+    public static ApiException pozaStrefa(String komunikat) {
+        return new ApiException(422, "POZA_STREFA", komunikat, Map.of());
+    }
+
     public static ApiException zaDuzoZapytan(String komunikat) {
         return new ApiException(429, "ZA_DUZO_ZAPYTAN", komunikat, Map.of());
     }
