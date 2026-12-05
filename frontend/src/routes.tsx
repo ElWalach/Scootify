@@ -72,24 +72,28 @@ const CLIENT: Screen[] = [
 ]
 
 const SERVICE: Screen[] = [
-  ['', 'Mapa operacyjna'],
-  ['zadania', 'Lista zadań'],
-  ['skanuj', 'Skaner QR'],
-  ['naprawy', 'Naprawy'],
-  ['naprawy/:id', 'Diagnostyka i naprawa'],
-  ['relokacja/:id', 'Relokacja'],
+  ['', 'Mapa operacyjna', page(() => import('./features/service/OpsMapPage'))],
+  ['zadania', 'Lista zadań', page(() => import('./features/service/TasksPage'))],
+  ['skanuj', 'Skaner QR', page(() => import('./features/service/ScannerPage'))],
+  ['naprawy', 'Naprawy', page(() => import('./features/service/RepairsPage'))],
+  [
+    'naprawy/:id',
+    'Diagnostyka i naprawa',
+    page(() => import('./features/service/RepairDetailPage')),
+  ],
+  ['relokacja/:id', 'Relokacja', page(() => import('./features/service/RelocationPage'))],
 ]
 
 const ADMIN: Screen[] = [
-  ['', 'Dashboard'],
-  ['flota', 'Flota'],
-  ['flota/nowa', 'Nowa hulajnoga'],
-  ['flota/:id', 'Edycja hulajnogi'],
-  ['wypozyczenia', 'Wypożyczenia'],
-  ['zgloszenia', 'Zgłoszenia awarii'],
-  ['uzytkownicy', 'Użytkownicy'],
-  ['cennik', 'Cennik i usługi'],
-  ['ustawienia', 'Ustawienia'],
+  ['', 'Dashboard', page(() => import('./features/admin/DashboardPage'))],
+  ['flota', 'Flota', page(() => import('./features/admin/FleetPage'))],
+  ['flota/nowa', 'Nowa hulajnoga', page(() => import('./features/admin/ScooterFormPage'))],
+  ['flota/:id', 'Edycja hulajnogi', page(() => import('./features/admin/ScooterFormPage'))],
+  ['wypozyczenia', 'Wypożyczenia', page(() => import('./features/admin/RentalsPage'))],
+  ['zgloszenia', 'Zgłoszenia awarii', page(() => import('./features/admin/ReportsBoardPage'))],
+  ['uzytkownicy', 'Użytkownicy', page(() => import('./features/admin/UsersPage'))],
+  ['cennik', 'Cennik i usługi', page(() => import('./features/admin/PricingZonesPage'))],
+  ['ustawienia', 'Ustawienia', page(() => import('./features/admin/SettingsPage'))],
 ]
 
 const children = (screens: Screen[]): RouteObject[] =>
