@@ -132,6 +132,18 @@ npm run build
 `*Test` classes are plain unit tests; `*IT` classes start Tomcat through `TestServer` and call the REST API with
 `java.net.http.HttpClient`. Both use a temporary SQLite file (`TestDatabase`), never the development database.
 
+### End-to-end tests (Playwright, chromium)
+
+```bash
+cd frontend && npx playwright install chromium   # once
+npm run e2e
+```
+
+Playwright starts the backend (`DevServer`, temp SQLite file seeded with the dev data, simulation off) on port 8080
+and the Vite dev server on 5173, then runs `frontend/e2e/*.spec.ts`. Port 8080 must be free; to use another one set
+`BACKEND_PORT=8081 npm run e2e`. Report and traces: `frontend/playwright-report/`, `frontend/test-results/`.
+In CI this is the `e2e` job.
+
 ## 👤 Dev accounts
 
 `DevServer` fills an **empty** database with demo data (50 scooters in Kraków, zones, pricing, ride history, fault
