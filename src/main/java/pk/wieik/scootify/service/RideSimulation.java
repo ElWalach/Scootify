@@ -26,6 +26,13 @@ public final class RideSimulation {
         return Math.max(0, battery - batteryDrop(minutes));
     }
 
+    /** The point {@code km} away from {@code [lat, lng]} on the given bearing (radians clockwise from north). */
+    public static double[] offset(double lat, double lng, double km, double bearing) {
+        double pLat = lat + km * Math.cos(bearing) / KM_PER_DEGREE_LAT;
+        double pLng = lng + km * Math.sin(bearing) / (KM_PER_DEGREE_LAT * Math.cos(Math.toRadians(lat)));
+        return new double[] {pLat, pLng};
+    }
+
     /**
      * A random point at most {@code maxKm} from the start that lies in one of the {@code areas} ({@code [lat, lng]}
      * polygons; no areas = no restriction). Falls back to the start itself, which is always "at most" that far.
@@ -35,8 +42,9 @@ public final class RideSimulation {
         for (int i = 0; i < ATTEMPTS; i++) {
             double km = maxKm * random.nextDouble();
             double bearing = 2 * Math.PI * random.nextDouble();
-            double pLat = lat + km * Math.cos(bearing) / KM_PER_DEGREE_LAT;
-            double pLng = lng + km * Math.sin(bearing) / (KM_PER_DEGREE_LAT * Math.cos(Math.toRadians(lat)));
+            double[] p = offset(lat, lng, km, bearing);
+            double pLat = p[0];
+            double pLng = p[1];
             if (pLat < -90 || pLat > 90 || pLng < -180 || pLng > 180) continue;
             if (areas.isEmpty() || areas.stream().anyMatch(a -> Geo.pointInPolygon(pLat, pLng, a))) {
                 return new double[] {round6(pLat), round6(pLng)};

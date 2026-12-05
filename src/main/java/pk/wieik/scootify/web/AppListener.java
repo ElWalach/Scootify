@@ -5,11 +5,18 @@ import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
 import pk.wieik.scootify.db.Database;
 import pk.wieik.scootify.db.DevSeeder;
+import pk.wieik.scootify.model.Timestamps;
 import pk.wieik.scootify.repository.UserRepository;
+import pk.wieik.scootify.service.SimulationScheduler;
 import pk.wieik.scootify.service.TaskGenerator;
+
+import java.time.Clock;
+import java.util.random.RandomGenerator;
 
 @WebListener
 public class AppListener implements ServletContextListener {
+    private SimulationScheduler simulation; // one listener instance per web app, so a field is enough
+
     @Override
     public void contextInitialized(ServletContextEvent event) {
         try {
@@ -33,8 +40,20 @@ public class AppListener implements ServletContextListener {
             }
 
             new TaskGenerator().generate(); // automatic service tasks for the data as it is at start-up
+
+            if (SimulationScheduler.enabledFromConfig()) {
+                simulation = new SimulationScheduler(SimulationScheduler.intervalFromConfig(),
+                        Clock.system(Timestamps.ZONE), RandomGenerator.getDefault());
+                simulation.start();
+                event.getServletContext().log("Symulacja floty uruchomiona");
+            }
         } catch (Exception e) {
             throw new IllegalStateException("Nie można zainicjalizować bazy SQLite", e);
         }
+    }
+
+    @Override
+    public void contextDestroyed(ServletContextEvent event) {
+        if (simulation != null) simulation.stop();
     }
 }
