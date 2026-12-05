@@ -22,7 +22,6 @@ const SCREENS: [path: string, heading: string][] = [
   ['/admin/flota', 'Flota'],
   ['/admin/flota/3', 'Edycja hulajnogi'],
   ['/admin/zgloszenia', 'Zgłoszenia awarii'],
-  ['/admin/uzytkownicy', 'Użytkownicy'],
   ['/admin/cennik', 'Cennik i usługi'],
   ['/admin/ustawienia', 'Ustawienia'],
 ]
