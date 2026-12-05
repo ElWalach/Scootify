@@ -1244,9 +1244,135 @@ Scooters that need intervention, and all zones for the map:
 
 ## Service – on-site actions
 
-<!-- Filled by #42. Replace this comment with the section; keep other sections untouched. -->
+Work of the service team on one scooter, found by its QR code (or id). All endpoints need a `serwisant` or an
+`administrator` (`401` anonymous, `403` other roles and blocked accounts). Non-GET calls need the CSRF header; the
+calls with a body need `Content-Type: application/json`. Every action is one transaction and writes its
+`historia_statusow` rows (scooter `encja = hulajnoga`, task `zadanie`, report `zgloszenie`).
 
-_Not implemented yet._
+**`ScooterDetail`** object (returned by `by-code`, `battery-swap` and `pickup`):
+
+```json
+{ "id": 3, "kodQr": "SC-003", "status": "do_naladowania", "bateria": 8, "szerokosc": 52.23, "dlugosc": 21.01,
+  "model": { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4" },
+  "strefa": { "id": 1, "nazwa": "Centrum" },
+  "zadania": [ { "id": 12, "typ": "bateria", "priorytet": "wysoki", "status": "otwarte", "...": "as in GET /api/service/tasks" } ],
+  "zgloszenia": [ { "id": 7, "kategoria": "opona", "opis": "Przebita", "priorytet": "wysoki", "status": "przypisane",
+                    "niezdatna": true, "przypisany": { "id": 5, "imieNazwisko": "Kasia K." },
+                    "utworzono": "2026-05-04T10:15:00" } ] }
+```
+
+- `zadania` – open tasks (`otwarte`, `w_toku`) that concern the scooter: its own, and relocations that still carry it
+  (not delivered). Same `ServiceTask` objects as the task list.
+- `zgloszenia` – unresolved reports (`status <> rozwiazane`), oldest first; `przypisany` is `null` when nobody holds it.
+
+### `GET /api/service/scooters/by-code/{kodQr}`
+
+Looks the scooter up by its QR code. The automatic task rules run first (as on `GET /api/service/tasks`).
+
+- `200` – `ScooterDetail`.
+- `404 NIE_ZNALEZIONO` – no scooter with this code.
+
+```bash
+curl -b cookies http://localhost:8080/scootify/api/service/scooters/by-code/SC-003
+```
+
+### `POST /api/service/scooters/{id}/battery-swap`
+
+No body. Rules:
+
+- battery becomes `100`;
+- `do_naladowania` → `dostepna`; any other status is kept (a scooter in `w_serwisie` stays there);
+- open `bateria` tasks of the scooter become `wykonane` (`wykonano` = now; an unassigned task is assigned to the caller,
+  an assigned one keeps its assignee), one history row each with the note `Wymiana baterii`;
+- one scooter history row (`z_statusu` → `na_status`, note `Wymiana baterii`), also when the status is unchanged.
+
+- `200` – `ScooterDetail`.
+- `404 NIE_ZNALEZIONO` – unknown id.
+- `409 KONFLIKT` – the scooter is `w_uzyciu` (in a ride); nothing changes.
+
+```bash
+curl -b cookies -X POST http://localhost:8080/scootify/api/service/scooters/3/battery-swap \
+  -H 'X-Requested-With: XMLHttpRequest'
+```
+
+### `POST /api/service/scooters/{id}/pickup`
+
+No body. The scooter goes to the workshop:
+
+- `dostepna` or `do_naladowania` → `w_serwisie` (one scooter history row, note `Odbiór do serwisu`);
+- already `w_serwisie` → unchanged, no history row;
+- every unresolved report of the scooter in `przypisane` → `w_naprawie` (one report history row each, same note).
+  Reports in `nowe` are not assigned yet and stay as they are.
+
+- `200` – `ScooterDetail`.
+- `404 NIE_ZNALEZIONO` – unknown id.
+- `409 KONFLIKT` – the scooter is `w_uzyciu` (in a ride) or in a status that cannot go to `w_serwisie` (e.g.
+  `zarezerwowana`).
+
+### `POST /api/service/scooters/{id}/tests`
+
+Body: `{ "test": "sygnal" }` – one of `sygnal`, `swiatla`, `blokada`, `hamulec`.
+
+The result is simulated: a run passes with 85 % probability. `hamulec` always fails (`blad`) while the scooter has an
+unresolved fault report of category `hamulec`. Each run is stored in `diagnostyka` (test, result, serwisant, time).
+The scooter's status does not change.
+
+```json
+{ "test": "hamulec", "wynik": "blad",
+  "komunikat": "Test hamulca nie został zaliczony – otwarte zgłoszenie usterki hamulca.",
+  "wykonano": "2026-05-06T09:41:12" }
+```
+
+- `200` – the result above; `wynik` is `ok` or `blad`.
+- `400 WALIDACJA` – `pola.test` when the name is missing, not a string or not one of the four.
+- `404 NIE_ZNALEZIONO` – unknown scooter.
+
+### `GET /api/service/scooters/{id}/tests?strona=&liczba=`
+
+Diagnostic history of the scooter, newest first, paged (`Page<WpisDiagnostyki>`):
+
+```json
+{ "elementy": [ { "id": 31, "test": "hamulec", "wynik": "blad",
+                  "serwisant": { "id": 5, "imieNazwisko": "Kasia K." }, "wykonano": "2026-05-06T09:41:12" } ],
+  "strona": 1, "liczba": 20, "razem": 1 }
+```
+
+- `200` – `Page<WpisDiagnostyki>`; `400 WALIDACJA` for bad `strona`/`liczba`; `404` for an unknown scooter.
+
+### `PATCH /api/service/reports/{id}`
+
+Body: `{ "status": "przyjete", "notatka": "…" }`. `status` is required; `notatka` is optional (trimmed, ≤ 500
+characters, written to the history row of this change).
+
+| `status` (service) | stored status | who / from |
+|---|---|---|
+| `przyjete` | `nowe` → `przypisane` | a new report; the caller becomes the assignee, open `naprawa` tasks follow |
+| `w_naprawie` | `przypisane` → `w_naprawie` | the assignee |
+| `naprawione` | `w_naprawie` → `rozwiazane` | the assignee; closes the open `naprawa` tasks (`wykonane`); see below |
+
+Rules, checked in this order:
+
+1. the report must be assigned to the caller, or unassigned (otherwise `403`);
+2. the new status must differ from the current one, and the transition must be allowed (`nowe → przypisane`,
+   `przypisane → w_naprawie`, `w_naprawie → rozwiazane`) – otherwise `409`. A resolved report is reopened by an
+   administrator only (`409`);
+3. after `przyjete` the report is assigned to the caller; any other change needs the caller as assignee (`409`).
+
+**Finishing a repair** (`naprawione`): when the scooter is `w_serwisie` and it has no other unresolved report, it is
+released – `dostepna`, or `do_naladowania` when its battery is below 20 % (the rule of the fault-report workflow). With
+another unresolved report of the scooter, it stays `w_serwisie`.
+
+- `200` – the staff view of the report, as `GET /api/reports/{id}` (with the `historia` list).
+- `400 WALIDACJA` – `pola.status` (missing or not one of the three), `pola.notatka` (longer than 500 characters).
+- `403 BRAK_UPRAWNIEN` – the report is assigned to another serwisant.
+- `404 NIE_ZNALEZIONO` – unknown report id.
+- `409 KONFLIKT` – status unchanged, transition not allowed, report resolved, or the report is not yours yet.
+
+```bash
+curl -b cookies -X PATCH http://localhost:8080/scootify/api/service/reports/7 \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"status":"naprawione","notatka":"Wymieniono oponę"}'
+```
 
 ## Service – relocation
 
