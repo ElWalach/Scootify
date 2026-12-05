@@ -84,7 +84,8 @@ class SchemaV2Test {
         exec("INSERT INTO przejazdy (uzytkownik_id, hulajnoga_id, rozpoczecie, koszt) "
                 + "VALUES (2, 3, '2025-01-02T10:00:00', 0)"); // stage-1 "open" ride
 
-        assertEquals(2, new Migrator(Migrations.all()).migrate(c));
+        // migration 1 is already applied; everything after it (V2, V3, …) runs here
+        assertEquals(Migrations.all().size() - 1, new Migrator(Migrations.all()).migrate(c));
 
         assertEquals(2, count("SELECT COUNT(*) FROM uzytkownicy WHERE zgoda_marketing = 0 AND powiadomienia = 1"));
         assertEquals(3, count("SELECT COUNT(*) FROM hulajnogi WHERE online = 1"));
