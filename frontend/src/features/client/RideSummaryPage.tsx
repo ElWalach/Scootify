@@ -13,7 +13,7 @@ export default function RideSummaryPage() {
 
   if (!summary.data) {
     return (
-      <div className="flex flex-col gap-6 px-5 pt-6 pb-8">
+      <div className="flex flex-col gap-6 px-5 pt-6 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-8">
         <h1 className="text-h2 text-brand">Podsumowanie przejazdu</h1>
         <EmptyState
           title="Nie mamy szczegółów tego przejazdu"
@@ -33,7 +33,7 @@ export default function RideSummaryPage() {
   const rows = settlementRows(rozliczenie)
 
   return (
-    <div className="flex flex-col gap-6 px-5 pt-6 pb-8">
+    <div className="flex flex-col gap-6 px-5 pt-6 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-8">
       <h1 className="text-h2 text-brand">Podsumowanie przejazdu</h1>
 
       <section

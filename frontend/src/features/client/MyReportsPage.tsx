@@ -25,7 +25,7 @@ export default function MyReportsPage() {
   const { data, isPending, isError, refetch } = useMyReports(page, PAGE_SIZE)
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-3 pb-8">
+    <div className="flex flex-col gap-4 px-5 pt-3 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-6">
       <ReportsHeader title="Moje zgłoszenia" />
       {isPending && (
         <div className="flex justify-center py-12">

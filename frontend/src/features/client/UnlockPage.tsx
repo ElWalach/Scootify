@@ -82,7 +82,7 @@ export default function UnlockPage() {
 
   if (!validId || (scooterQuery.isError && !unlocking && isNotFound(scooterQuery.error))) {
     return (
-      <div className="px-5 pt-6 pb-8">
+      <div className="px-5 pt-6 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-8">
         <EmptyState
           title="Nie znaleziono hulajnogi"
           description="Ta hulajnoga nie istnieje albo jest już zarezerwowana przez kogoś innego."
@@ -98,7 +98,7 @@ export default function UnlockPage() {
 
   if (scooterQuery.isError && !unlocking) {
     return (
-      <div className="px-5 pt-6 pb-8">
+      <div className="px-5 pt-6 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-8">
         <ErrorState
           message="Nie udało się pobrać hulajnogi."
           onRetry={() => void scooterQuery.refetch()}
@@ -122,7 +122,7 @@ export default function UnlockPage() {
 
   if (unlocking) {
     return (
-      <div className="flex flex-col items-center gap-6 px-5 pt-10 pb-8">
+      <div className="flex flex-col items-center gap-6 px-5 pt-10 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-8">
         <h1 className="text-h2 text-brand text-center">Odblokowywanie…</h1>
         <p className="text-body-ui text-muted">{details}</p>
         <span
@@ -140,7 +140,7 @@ export default function UnlockPage() {
 
   if (pricing.isError || wallet.isError) {
     return (
-      <div className="px-5 pt-6 pb-8">
+      <div className="px-5 pt-6 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-8">
         <ErrorState
           message="Nie udało się pobrać cennika lub salda portfela."
           onRetry={() => {
@@ -158,7 +158,7 @@ export default function UnlockPage() {
   const rentable = RENTABLE_STATUSES.includes(scooter.status)
 
   return (
-    <div className="flex flex-col gap-6 px-5 pt-6 pb-8">
+    <div className="flex flex-col gap-6 px-5 pt-6 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-8">
       <h1 className="text-h2 text-brand">Odblokuj hulajnogę</h1>
 
       <section

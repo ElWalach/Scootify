@@ -41,10 +41,10 @@ function ProfileContent({ user }: { user: User }) {
   }
 
   return (
-    <div className="flex flex-col gap-6 px-5 pt-6 pb-8">
-      <h1 className="text-h2 text-brand">Profil</h1>
+    <div className="flex flex-col gap-6 px-5 pt-6 pb-8 lg:mx-auto lg:grid lg:w-full lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-6 lg:px-8 lg:pt-8">
+      <h1 className="text-h2 text-brand lg:col-span-2">Profil</h1>
 
-      <header className="rounded-card border-line flex items-center gap-4 border bg-white p-4">
+      <header className="rounded-card border-line flex items-center gap-4 border bg-white p-4 lg:col-span-2">
         <span
           aria-hidden
           className="bg-accent text-brand text-h2 flex size-16 shrink-0 items-center justify-center rounded-full"
@@ -80,11 +80,13 @@ function ProfileContent({ user }: { user: User }) {
         <PasswordForm />
       </section>
 
-      <NotificationsToggle />
+      <div className="lg:col-span-2">
+        <NotificationsToggle />
+      </div>
 
       <nav
         aria-label="Konto"
-        className="rounded-card border-line divide-line divide-y border bg-white"
+        className="rounded-card border-line divide-line divide-y border bg-white lg:col-span-2"
       >
         <Link
           to="/app/zgloszenia"
@@ -105,7 +107,7 @@ function ProfileContent({ user }: { user: User }) {
         type="button"
         disabled={logout.isPending}
         onClick={onLogout}
-        className="rounded-btn border-danger-fg text-danger-fg hover:bg-danger-bg text-ui flex h-11 w-full items-center justify-center gap-2 border bg-white font-sans transition-colors disabled:opacity-60"
+        className="rounded-btn border-danger-fg text-danger-fg hover:bg-danger-bg text-ui flex h-11 w-full items-center justify-center gap-2 border bg-white font-sans transition-colors disabled:opacity-60 lg:col-span-2"
       >
         <LogOut aria-hidden size={18} />
         Wyloguj się
