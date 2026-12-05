@@ -6,6 +6,7 @@ import type { Rola } from '../../api/types'
 import { apiError, loggedInAs, userFixture } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -52,6 +53,8 @@ describe('LoginPage', () => {
     await submit()
     expect(await screen.findByRole('heading', { level: 1, name: 'Portfel' })).toBeInTheDocument()
     expect(sent()).toMatchObject({ zapamietaj: true })
+
+    await expectNoAxeViolations()
   })
 
   it('ignores ?next= the role may not open', async () => {

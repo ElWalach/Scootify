@@ -13,6 +13,7 @@ import { emitDecode, qrMock, resetQrMock } from '../../test/mockHtml5Qrcode'
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import ScannerPage from './ScannerPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('html5-qrcode', () => import('../../test/mockHtml5Qrcode'))
 
@@ -42,6 +43,8 @@ describe('ScannerPage – lookup', () => {
     expect(screen.getByText('Scootify S3 · bateria 4% · Bronowice')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Wymień baterię' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Pobierz do vana' })).toBeEnabled()
+
+    await expectNoAxeViolations()
   })
 
   it('shows the vehicle card for a scanned code and releases the camera', async () => {

@@ -7,6 +7,7 @@ import { reportFixture, reportHandlers, reportsFixture } from '../../test/fixtur
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import MyReportsPage from './MyReportsPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 beforeEach(() => server.use(...reportHandlers))
 
@@ -29,6 +30,8 @@ describe('MyReportsPage', () => {
       'href',
       '/api/uploads/a1b2c3d4.jpg',
     )
+
+    await expectNoAxeViolations()
   })
 
   it('shows an empty state with a link to the report form', async () => {

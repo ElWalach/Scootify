@@ -5,6 +5,7 @@ import { catalogHandlers } from '../../test/fixtures/catalog'
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import { PricingPage } from './PricingPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 describe('PricingPage', () => {
   it('shows the price list as the page h1 plus the unlock and out-of-zone fee explanations', async () => {
@@ -15,6 +16,8 @@ describe('PricingPage', () => {
     expect(await screen.findByText('Opłata za odblokowanie – 2,99 zł')).toBeInTheDocument()
     expect(screen.getByText('Opłata za parkowanie poza strefą – 20,00 zł')).toBeInTheDocument()
     expect(screen.getByText(/nie ma żadnych ukrytych kosztów/)).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('still explains the fees and offers a retry when the price list fails to load', async () => {

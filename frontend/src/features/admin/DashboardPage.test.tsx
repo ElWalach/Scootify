@@ -15,6 +15,7 @@ import {
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
 import { formatDashboardDate, toIsoDay } from './dashboard/format'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -50,6 +51,8 @@ describe('DashboardPage – header', () => {
       'href',
       `/api/admin/rentals.csv?od=${today}&do=${today}`,
     )
+
+    await expectNoAxeViolations()
   })
 
   it('search submits to the fleet page with the query', async () => {

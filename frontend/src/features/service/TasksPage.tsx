@@ -128,22 +128,26 @@ export default function TasksPage() {
           title="Nie udało się pobrać zadań"
           message="Nie udało się pobrać listy zadań. Spróbuj ponownie."
           onRetry={() => tasks.refetch()}
+          headingLevel="h2"
         />
       )}
       {tasks.data && rows.length === 0 && (
-        <EmptyState title="Brak zadań" description="Nie ma zadań w tym widoku." />
+        <EmptyState title="Brak zadań" description="Nie ma zadań w tym widoku." headingLevel="h2" />
       )}
       {rows.length > 0 && (
-        <ul aria-label="Lista zadań" className="flex flex-col gap-3">
-          {rows.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              starting={startingId === task.id}
-              onStart={() => startTask(task)}
-            />
-          ))}
-        </ul>
+        <>
+          <h2 className="sr-only">Zadania</h2>
+          <ul aria-label="Lista zadań" className="flex flex-col gap-3">
+            {rows.map((task) => (
+              <TaskRow
+                key={task.id}
+                task={task}
+                starting={startingId === task.id}
+                onStart={() => startTask(task)}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </div>
   )

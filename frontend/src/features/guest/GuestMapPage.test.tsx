@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { catalogHandlers, pageOf, scootersFixture } from '../../test/fixtures/catalog'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -38,6 +39,8 @@ describe('GuestMapPage', () => {
     const legend = screen.getByRole('region', { name: 'Legenda' })
     expect(within(legend).getByText(`Dostępna (${available.length})`)).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByTestId('zone')).toHaveLength(2))
+
+    await expectNoAxeViolations()
   })
 
   it('sends bateriaOd=50 when the battery filter is on, and back off for "Wszystkie"', async () => {

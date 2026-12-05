@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Logo } from '../components/ui'
 import { AccountMenu } from './AccountMenu'
+import { useFocusPageHeading } from './useFocusPageHeading'
 
 const ITEMS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -16,6 +17,7 @@ const ITEMS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = 
 ]
 
 export function AdminLayout() {
+  const mainRef = useFocusPageHeading<HTMLElement>()
   return (
     <div className="bg-surface min-h-dvh lg:flex">
       <aside className="bg-brand flex flex-col gap-6 px-4 py-6 text-white lg:sticky lg:top-0 lg:h-dvh lg:w-62 lg:shrink-0">
@@ -40,7 +42,7 @@ export function AdminLayout() {
         </nav>
         <AccountMenu variant="sidebar" settingsTo="/admin/ustawienia" />
       </aside>
-      <main className="min-w-0 flex-1 p-4 lg:p-8">
+      <main ref={mainRef} className="min-w-0 flex-1 p-4 lg:p-8">
         <Outlet />
       </main>
     </div>

@@ -13,6 +13,7 @@ import {
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import OpsMapPage from './OpsMapPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -35,26 +36,40 @@ describe('OpsMapPage – map and counters', () => {
 
     expect(await screen.findByText('Zmiana 14:00–22:00')).toBeInTheDocument()
     expect(screen.getByText('KR 4421')).toBeInTheDocument()
-    expect(await chip('Bateria < 20% (14)')).toHaveAttribute('aria-pressed', 'false')
+    expect(await chip('Bateria < 20% (14)')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Usterki (6)' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
     expect(screen.getByRole('button', { name: 'Usterki (6)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Poza strefą (3)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Relokacja (2)' })).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
-  it('shows every scooter that needs intervention, one pin each', async () => {
+  it('starts with the first chip active, so only low-battery pins show; deselecting it shows every scooter', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<OpsMapPage />, { route: '/serwis' })
 
     expect(
-      await screen.findByRole('button', { name: 'Hulajnoga SC-0311, bateria 62%' }),
+      await screen.findByRole('button', { name: 'Hulajnoga SC-0203, bateria 4%' }),
     ).toBeInTheDocument()
+    expect(markers().map((m) => m.getAttribute('title'))).toEqual([
+      'Hulajnoga SC-0203, bateria 4%',
+      'Hulajnoga SC-0872, bateria 18%',
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Bateria < 20% (14)' }))
     expect(markers()).toHaveLength(serviceMapFixture.hulajnogi.length)
   })
 
   it('filters the pins by the chips: several chips widen the choice, pressing again removes one', async () => {
     const user = userEvent.setup()
     renderWithProviders(<OpsMapPage />, { route: '/serwis' })
-    await screen.findByRole('button', { name: 'Hulajnoga SC-0311, bateria 62%' })
+    await screen.findByRole('button', { name: 'Hulajnoga SC-0203, bateria 4%' })
 
+    // Battery (default) + usterki: the union of both chips.
     await user.click(await chip('Usterki (6)'))
     expect(screen.getByRole('button', { name: 'Usterki (6)' })).toHaveAttribute(
       'aria-pressed',
@@ -62,19 +77,14 @@ describe('OpsMapPage – map and counters', () => {
     )
     expect(markers().map((m) => m.getAttribute('title'))).toEqual([
       'Hulajnoga SC-0311, bateria 62%',
+      'Hulajnoga SC-0203, bateria 4%',
+      'Hulajnoga SC-0872, bateria 18%',
     ])
 
+    // Pressing the battery chip again leaves usterki only.
     await user.click(screen.getByRole('button', { name: 'Bateria < 20% (14)' }))
     expect(markers().map((m) => m.getAttribute('title'))).toEqual([
       'Hulajnoga SC-0311, bateria 62%',
-      'Hulajnoga SC-0203, bateria 4%',
-      'Hulajnoga SC-0872, bateria 18%',
-    ])
-
-    await user.click(screen.getByRole('button', { name: 'Usterki (6)' }))
-    expect(markers().map((m) => m.getAttribute('title'))).toEqual([
-      'Hulajnoga SC-0203, bateria 4%',
-      'Hulajnoga SC-0872, bateria 18%',
     ])
   })
 

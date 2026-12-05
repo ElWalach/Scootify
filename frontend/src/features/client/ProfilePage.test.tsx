@@ -6,6 +6,7 @@ import { apiError, loggedInAs, userFixture } from '../../test/fixtures/auth'
 import { catalogHandlers } from '../../test/fixtures/catalog'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 /** `GET /api/me` answer: the user plus the notification flag. */
 const profileOf = (powiadomienia = true) => ({ ...userFixture('klient'), powiadomienia })
@@ -48,6 +49,8 @@ describe('ProfilePage', () => {
     expect(screen.getByText('Klient od marca 2026')).toBeInTheDocument()
     expect(screen.getByLabelText('Imię i nazwisko')).toHaveValue('Jan Kowalski')
     expect(screen.getByLabelText('Telefon')).toHaveValue('+48 123 456 789')
+
+    await expectNoAxeViolations()
   })
 
   it('saves the personal data, updates the displayed data and confirms', async () => {

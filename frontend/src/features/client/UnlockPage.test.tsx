@@ -10,6 +10,7 @@ import { rentFails, rentOk } from '../../test/fixtures/rideFlow'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
 import { UNLOCK_STEP_MS } from './ride/utils'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -72,6 +73,8 @@ describe('UnlockPage – preview', () => {
     expect(screen.getByText(/^0,59\szł$/)).toBeInTheDocument()
     expect(screen.getByText(/^48,20\szł$/)).toBeInTheDocument()
     expect(rentCalls).toHaveLength(0)
+
+    await expectNoAxeViolations()
   })
 
   it('waits for the wallet before showing what the user confirms', async () => {

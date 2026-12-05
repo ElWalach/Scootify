@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { loggedInAs } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 describe('RideSummaryPage', () => {
   it('after a reload (no summary in memory) links back to the history instead of crashing', async () => {
@@ -19,6 +20,8 @@ describe('RideSummaryPage', () => {
       'href',
       '/app/przejazdy',
     )
+
+    await expectNoAxeViolations()
   })
 
   it('handles a non-numeric ride id the same way', async () => {

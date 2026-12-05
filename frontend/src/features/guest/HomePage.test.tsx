@@ -7,6 +7,7 @@ import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import { FAQ_TOPICS, HOME_FAQ } from './faq'
 import { HomePage } from './HomePage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -31,6 +32,8 @@ describe('HomePage', () => {
     expect(screen.getByRole('link', { name: 'Znajdź hulajnogę' })).toHaveAttribute('href', '/mapa')
     expect(screen.getByRole('link', { name: 'Zobacz cennik' })).toHaveAttribute('href', '#cennik')
     expect(screen.getByRole('link', { name: 'Otwórz pełną mapę' })).toHaveAttribute('href', '/mapa')
+
+    await expectNoAxeViolations()
   })
 
   it('shows stat skeletons while loading, then the numbers', async () => {

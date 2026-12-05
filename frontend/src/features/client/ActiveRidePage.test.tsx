@@ -9,6 +9,7 @@ import { activeRide, rideFixture } from '../../test/fixtures/rides'
 import { endOk, pauseConflict, pauseOk, rideSummaryFixture } from '../../test/fixtures/rideFlow'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -32,6 +33,8 @@ describe('ActiveRidePage', () => {
       await screen.findByRole('heading', { name: 'Nie masz aktywnego przejazdu' }),
     ).toBeVisible()
     expect(screen.getByRole('link', { name: 'Znajdź hulajnogę' })).toHaveAttribute('href', '/app')
+
+    await expectNoAxeViolations()
   })
 
   it('shows the timer, cost, distance and battery of the running ride', async () => {

@@ -15,16 +15,16 @@
   --color-line: #e0e0e0; /* Borders, separators, disabled */
   --color-white: #ffffff; /* Cards, inputs */
   --color-map: #ece9e4; /* Map placeholder background */
-  --color-muted: #6b6b6b; /* Secondary text – keeps WCAG AA on white */
+  --color-muted: #666666; /* Secondary text – WCAG AA on white, surface, map and the tinted badge backgrounds */
 
   --color-success-bg: #e3f3e6;
-  --color-success-fg: #2e7d4f;
+  --color-success-fg: #2a7549; /* AA (≥4.5:1) on success-bg */
   --color-danger-bg: #fce8e6;
   --color-danger-fg: #c0392b;
   --color-info-bg: #e5edfb;
   --color-info-fg: #2f5da8;
   --color-warning-bg: #ffe3d3;
-  --color-warning-fg: #b4572b;
+  --color-warning-fg: #a64d25; /* AA (≥4.5:1) on warning-bg and surface */
 
   /* Font families – Raleway (headings, brand), Inter (UI & numbers) */
   --font-display: 'Raleway', ui-sans-serif, system-ui, sans-serif;
@@ -94,5 +94,19 @@
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+}
+
+/*
+ * Reduced motion: looping animations (spinners, skeleton pulses) and CSS transitions (chevrons, switches, map
+ * zoom) are switched off for users who asked for less motion. Steps driven by timers are handled in JS
+ * (`prefersReducedMotion` in features/client/ride/utils.ts).
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none;
+    transition: none;
   }
 }

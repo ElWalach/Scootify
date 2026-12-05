@@ -14,6 +14,7 @@ import { apiError, loggedInAs } from '../../test/fixtures/auth'
 import { activeRide, ridesHandlers } from '../../test/fixtures/rides'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -84,6 +85,8 @@ describe('ClientMapPage', () => {
     expect(p.get('lat')).toBe('50.0614') // Kraków Rynek – no geolocation in jsdom
     expect(p.get('lng')).toBe('19.9372')
     expect(screen.getAllByRole('button', { name: /^Hulajnoga SC-/ })).toHaveLength(3)
+
+    await expectNoAxeViolations()
   })
 
   it('changes the query for the battery filter and the QR-code search', async () => {

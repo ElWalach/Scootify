@@ -45,7 +45,8 @@ const FILTER_COUNT: Record<MapFilter, keyof ServiceSummary['liczniki']> = {
 
 /** Serwis-01 · Mapa operacyjna: scooters needing intervention (polled), filter chips, shift bar and the next task. */
 export default function OpsMapPage() {
-  const [filters, setFilters] = useState<MapFilter[]>([])
+  // The first chip starts active (design service-01); deselecting every chip shows all scooters again.
+  const [filters, setFilters] = useState<MapFilter[]>([MAP_FILTER_ORDER[0]])
   const location = useServiceLocation()
   const summary = useServiceSummary()
   const map = useServiceMap()
@@ -76,6 +77,8 @@ export default function OpsMapPage() {
           center={location}
           pinVariant={servicePinVariant}
           fill
+          // The shift bar and filter chips cover the top-right corner where Leaflet puts its zoom buttons.
+          zoomControl={false}
         />
       )}
       {map.isPending && (

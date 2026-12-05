@@ -11,6 +11,7 @@ import {
 } from '../../test/fixtures/service/repairs'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 const DETAIL = '/serwis/naprawy/1182'
 
@@ -48,6 +49,8 @@ describe('RepairDetailPage – report and vehicle', () => {
     expect(
       screen.getByText(/„Tylny hamulec nie reaguje, hulajnoga hamuje tylko silnikiem.” — klient/),
     ).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('shows the uploaded photo when the report has one', async () => {

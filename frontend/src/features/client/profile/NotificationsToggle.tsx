@@ -34,9 +34,10 @@ export function NotificationsToggle() {
     return shell(
       <span
         aria-busy="true"
-        aria-label="Ładowanie ustawienia powiadomień"
         className="bg-line relative inline-flex h-6 w-11 shrink-0 rounded-full opacity-60"
-      />,
+      >
+        <span className="sr-only">Ładowanie ustawienia powiadomień</span>
+      </span>,
     )
   }
 

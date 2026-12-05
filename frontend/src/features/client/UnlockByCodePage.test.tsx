@@ -8,6 +8,7 @@ import { activeRide, rideFixture } from '../../test/fixtures/rides'
 import { scooterSearchHandler } from '../../test/fixtures/rideFlow'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -28,6 +29,8 @@ describe('UnlockByCodePage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Dalej' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/odblokuj/1'))
+
+    await expectNoAxeViolations()
   })
 
   it('shows an inline error for an unknown code and stays on the page', async () => {

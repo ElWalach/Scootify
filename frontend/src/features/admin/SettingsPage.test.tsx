@@ -6,6 +6,7 @@ import { loggedInAs, apiError, userFixture } from '../../test/fixtures/auth'
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
 import SettingsPage from './SettingsPage'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 describe('SettingsPage', () => {
   it('shows the administrator account details', async () => {
@@ -26,6 +27,8 @@ describe('SettingsPage', () => {
     expect(screen.getByText('+48 500 100 200')).toBeInTheDocument()
     expect(screen.getByText('administrator@scootify.pl')).toBeInTheDocument()
     expect(screen.getByText('Administrator')).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('shows a dash for profile fields the account does not have', async () => {

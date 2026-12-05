@@ -32,3 +32,19 @@ describe('ErrorState', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 })
+
+describe('state heading level', () => {
+  it('renders the title as h3 by default and as h2 when the state sits under the page h1', () => {
+    const { unmount } = render(<EmptyState title="Brak zadań" />)
+    expect(screen.getByRole('heading', { level: 3, name: 'Brak zadań' })).toBeInTheDocument()
+    unmount()
+
+    render(<EmptyState title="Brak zadań" headingLevel="h2" />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Brak zadań' })).toBeInTheDocument()
+  })
+
+  it('keeps the error title level configurable too', () => {
+    render(<ErrorState title="Nie udało się" headingLevel="h2" />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Nie udało się' })).toBeInTheDocument()
+  })
+})

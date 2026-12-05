@@ -7,6 +7,7 @@ import { server } from '../../test/server'
 import { FAQ_TOPICS } from './faq'
 import { HelpPage } from './HelpPage'
 import { TERMS } from './terms'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -25,7 +26,7 @@ const renderHelp = (route = '/pomoc') => renderWithProviders(<HelpPage />, { rou
 const scrolledIds = () => (scrollIntoView.mock.contexts as Element[]).map((el) => el.id)
 
 describe('HelpPage', () => {
-  it('renders the header, FAQ grouped by topic (≥ 3 questions each), terms and contact data', () => {
+  it('renders the header, FAQ grouped by topic (≥ 3 questions each), terms and contact data', async () => {
     renderHelp()
     expect(screen.getByRole('heading', { level: 1, name: 'Centrum pomocy' })).toBeInTheDocument()
     const faq = screen.getByRole('region', { name: 'Najczęstsze pytania' })
@@ -47,6 +48,8 @@ describe('HelpPage', () => {
     expect(screen.getByText('+48 123 456 789 (24/7)')).toBeInTheDocument()
     expect(screen.getByText('ul. Elektryczna 12, 30-001 Kraków')).toBeInTheDocument()
     expect(screen.getByRole('form', { name: 'Formularz kontaktowy' })).toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 
   it('opens the first question by default and toggles answers', async () => {

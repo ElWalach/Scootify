@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { apiError, loggedInAs, userFixture } from '../../test/fixtures/auth'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
+import { expectNoAxeViolations } from '../../test/a11y'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -50,6 +51,8 @@ describe('RegisterPage', () => {
       akceptacjaRegulaminu: true,
       zgodaMarketing: false,
     })
+
+    await expectNoAxeViolations()
   })
 
   it('leaves marketing consent unchecked and links the terms', async () => {

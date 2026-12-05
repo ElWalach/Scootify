@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useMe } from '../api/auth'
 import { Button, Logo } from '../components/ui'
 import { HOME_BY_ROLE } from '../features/auth/roles'
+import { useFocusPageHeading } from './useFocusPageHeading'
 
 type NavItem = { to: string; label: string; router?: boolean }
 
@@ -104,6 +105,7 @@ function AccountActions({ onNavigate, mobile }: { onNavigate?: () => void; mobil
 }
 
 export function PublicLayout() {
+  const mainRef = useFocusPageHeading<HTMLElement>()
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
 
@@ -145,7 +147,7 @@ export function PublicLayout() {
         )}
       </header>
 
-      <main className="flex-1">
+      <main ref={mainRef} className="flex-1">
         <Outlet />
       </main>
 
