@@ -9,7 +9,7 @@
  * Markers render as `<button>`s containing the divIcon html, so `getByRole('button', { name })` works. The marker
  * `ref` exposes `getElement()` like Leaflet's, and `useMap()` returns a stub with `flyTo`/`setView` spies.
  */
-import { useImperativeHandle, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { vi } from 'vitest'
 
@@ -51,6 +51,27 @@ export const Polygon = ({
     {children}
   </div>
 )
+export const Polyline = ({ positions }: { positions: [number, number][] }) => (
+  <div data-testid="polyline" data-points={positions.length} />
+)
+
+// Click handlers registered by 'useMapEvents' of the latest render; tests trigger them with `fireMapClick`.
+const mapEvents: { click?: (event: { latlng: { lat: number; lng: number } }) => void } = {}
+
+/** Simulates a click on the map at the given coordinates (wrap in `act` in tests). */
+export function fireMapClick(lat: number, lng: number) {
+  mapEvents.click?.({ latlng: { lat, lng } })
+}
+
+export function useMapEvents(handlers: {
+  click?: (event: { latlng: { lat: number; lng: number } }) => void
+}) {
+  useEffect(() => {
+    mapEvents.click = handlers.click
+  })
+  return mockMap
+}
+
 export const Tooltip = ({ children }: { children?: ReactNode }) => <span>{children}</span>
 
 type MarkerProps = {
