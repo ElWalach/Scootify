@@ -46,6 +46,7 @@ otherwise `403 BRAK_UPRAWNIEN`.
 | 404    | `NIE_ZNALEZIONO`      | resource doesn't exist                    |
 | 405    | `METODA_NIEDOZWOLONA` | HTTP method not supported for this URL    |
 | 409    | `KONFLIKT`            | state conflict (e.g. scooter already rented) |
+| 422    | `POZA_STREFA`         | the vehicle is outside its target zone (service relocation) |
 | 429    | `ZA_DUZO_ZAPYTAN`     | rate limit exceeded (e.g. contact form)   |
 | 500    | `BLAD_SERWERA`        | unexpected error (details only in server log) |
 
@@ -1376,6 +1377,89 @@ curl -b cookies -X PATCH http://localhost:8080/scootify/api/service/reports/7 \
 
 ## Service – relocation
 
-<!-- Filled by #43. Replace this comment with the section; keep other sections untouched. -->
+A relocation is a service task of type `relokacja` with one target zone and up to a few vehicles (created by
+`POST /api/admin/tasks`). Each vehicle goes `do_pobrania → w_vanie → dostarczona`; the task becomes `wykonane` when the
+last vehicle is delivered.
 
-_Not implemented yet._
+All three endpoints need a `serwisant` or an `administrator` (`401` anonymous, `403` other roles and blocked accounts).
+Pickup and delivery also need the task to be **started by the caller** (`POST /api/service/tasks/{id}/start`) – the
+same rule as `complete`: `409` when not started or already finished, `403` when another serwisant holds it. A task
+that is not a relocation, or a scooter that is not a vehicle of the task, is `404`.
+
+### `GET /api/service/relocations/{taskId}`
+
+```json
+{ "zadanie": { "id": 12, "typ": "relokacja", "priorytet": "wysoki", "status": "w_toku", "hulajnoga": null,
+               "hulajnogi": [ { "hulajnoga": { "id": 3, "kodQr": "SC-003", "bateria": 80, "szerokosc": 52.4, "dlugosc": 21.2, "status": "w_serwisie" }, "status": "w_vanie" } ],
+               "zgloszenie": null, "strefaDocelowa": { "id": 1, "nazwa": "Centrum" }, "odleglosc": null,
+               "notatka": null, "utworzono": "2026-05-04T12:30:00", "wykonano": null,
+               "przypisany": { "id": 7, "imieNazwisko": "Kasia Nowak" } },
+  "strefaDocelowa": { "id": 1, "nazwa": "Centrum", "wielokat": [[52.225, 21.005], [52.225, 21.015], [52.235, 21.015], [52.235, 21.005]],
+                      "srodek": [52.23, 21.01] },
+  "pojazdy": [ { "hulajnoga": { "id": 3, "kodQr": "SC-003", "bateria": 80, "szerokosc": 52.4, "dlugosc": 21.2, "status": "w_serwisie" },
+                 "status": "w_vanie", "zdjecie": null } ],
+  "checklista": [ { "klucz": "nie_blokuje_chodnika", "opis": "Nie blokuje chodnika ani przejścia" },
+                  { "klucz": "stoi_pionowo", "opis": "Hulajnoga stoi pionowo" },
+                  { "klucz": "w_strefie", "opis": "GPS: pojazd w strefie docelowej" } ] }
+```
+
+- `zadanie` – the task as in `GET /api/service/tasks` (its `hulajnogi` are the vehicles).
+- `strefaDocelowa` – `wielokat` as `[lat, lng]` vertices; `srodek` is the centroid `[lat, lng]` (`null` for an empty
+  polygon). `null` when the zone no longer exists.
+- `pojazdy[].status` – `do_pobrania`, `w_vanie` or `dostarczona`; `zdjecie` – URL of the control photo
+  (`/api/uploads/{name}`, staff only) once delivered, otherwise `null`.
+- `checklista` – the three keys the deliverer confirms, with the UI copy.
+
+- `200` – the relocation; `404 NIE_ZNALEZIONO` – unknown or non-numeric id, or the task is not a relocation.
+
+### `POST /api/service/relocations/{taskId}/vehicles/{scooterId}/pickup`
+
+No body. The vehicle goes into the van (`do_pobrania → w_vanie`). The scooter becomes `w_serwisie`, with one
+`historia_statusow` row (`dostepna` or `do_naladowania → w_serwisie`, by the caller); a scooter already `w_serwisie`
+is left as it is. A scooter that is `w_uzyciu` or `zarezerwowana` cannot be picked up.
+
+- `200` – the `RelocationView` (as in the GET).
+- `409 KONFLIKT` – not started or finished; the vehicle is not waiting for pickup; the scooter is in use or reserved.
+- `403` / `404` as above.
+
+```bash
+curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' \
+  http://localhost:8080/scootify/api/service/relocations/12/vehicles/3/pickup
+```
+
+### `POST /api/service/relocations/{taskId}/vehicles/{scooterId}/deliver`
+
+`multipart/form-data`, all four fields required:
+
+| Field | Rules |
+|---|---|
+| `zdjecie` | control photo, JPEG or PNG, ≤ 5 MB; magic bytes and part `Content-Type` must agree; stored under a server-generated name |
+| `szerokosc` | GPS latitude, −90…90 |
+| `dlugosc` | GPS longitude, −180…180 |
+| `checklista` | JSON array of keys: all of `nie_blokuje_chodnika`, `stoi_pionowo`, `w_strefie`, nothing else |
+
+Checks, in order: the form (`400`), the task and the vehicle (`404`, `403`, `409` – the vehicle must be `w_vanie`), then
+the point must lie inside the target zone polygon; otherwise **`422 POZA_STREFA`** with the distance to the zone centre
+in the message. The photo file is removed when the request is refused.
+
+On success, in one transaction:
+
+- the vehicle becomes `dostarczona`, with the photo, the point, the checklist and the delivery time;
+- the scooter gets the point and the target zone, status `dostepna`, and a `historia_statusow` row (`w_serwisie → dostepna`);
+- when no vehicle of the task is left undelivered, the task becomes `wykonane` (`wykonano` set, history `w_toku → wykonane`).
+
+- `200` – the `RelocationView`, `zadanie.status` tells whether the task is finished.
+- `400 WALIDACJA` – not multipart, or `pola` names `zdjecie`, `szerokosc`, `dlugosc` or `checklista`.
+- `409 KONFLIKT` – not in progress or finished; the vehicle is not in the van (not picked up, or already delivered).
+- `422 POZA_STREFA` – the point is outside the target zone (`komunikat` contains the distance in metres).
+
+```bash
+curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' \
+  -F zdjecie=@parking.jpg;type=image/jpeg -F szerokosc=52.2301 -F dlugosc=21.0102 \
+  -F 'checklista=["nie_blokuje_chodnika","stoi_pionowo","w_strefie"]' \
+  http://localhost:8080/scootify/api/service/relocations/12/vehicles/3/deliver
+```
+
+```json
+{ "blad": { "kod": "POZA_STREFA", "komunikat": "Hulajnoga jest poza strefą docelową „Centrum” (1112 m od jej środka).", "pola": {} } }
+```

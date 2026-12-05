@@ -10,7 +10,8 @@ public final class Migrations {
         return List.of(
                 new V1StageOneSchema(),
                 new V2ExtendExistingTables(),
-                new V3DomainTables()
+                new V3DomainTables(),
+                new V4RelocationDelivery()
         );
     }
 }
