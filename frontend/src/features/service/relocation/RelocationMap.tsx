@@ -27,7 +27,7 @@ export function RelocationMap({ view, from, onPickPoint }: Props) {
       zones={zones}
       center={center}
       userLocation={from}
-      className="h-[330px] rounded-none"
+      className="lg:rounded-map h-[330px] rounded-none lg:h-[calc(100dvh-8rem)]"
     >
       {zone && <PickPointInZone ring={zone.wielokat} onPick={onPickPoint} />}
       {target && (

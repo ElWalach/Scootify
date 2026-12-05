@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubViewport } from '../../test/viewport'
 import type { DiagnosticEntry, RepairStatus } from '../../api/service/repairs'
 import { loggedInAs } from '../../test/fixtures/auth'
 import {
@@ -246,5 +247,25 @@ describe('RepairDetailPage – repair stepper', () => {
     expect(await screen.findByText('Naprawa zakończona')).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: 'Naprawione' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Zapisz status naprawy' })).not.toBeInTheDocument()
+  })
+})
+
+describe('RepairDetailPage – desktop (lg)', () => {
+  beforeEach(() => stubViewport(true))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the report and the remote tests and the repair stepper side by side', async () => {
+    renderApp(DETAIL)
+
+    expect(await screen.findByRole('heading', { name: 'Testy zdalne' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Status naprawy' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Uszkodzony hamulec' })).toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    renderApp(DETAIL)
+
+    await screen.findByRole('heading', { name: 'Status naprawy' })
+    await expectNoAxeViolations()
   })
 })

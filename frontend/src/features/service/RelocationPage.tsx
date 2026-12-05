@@ -67,7 +67,11 @@ function RelocationScreen({ taskId }: { taskId: number }) {
   }
 
   return (
-    <section aria-labelledby="relocation-title" className="flex flex-col">
+    // Phone: map over the card. Desktop (lg): map on the left, the vehicle card on the right.
+    <section
+      aria-labelledby="relocation-title"
+      className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-6 lg:p-8"
+    >
       <div className="relative">
         <RelocationMap view={view} from={here} onPickPoint={setPickedPoint} />
         <Link
@@ -79,7 +83,7 @@ function RelocationScreen({ taskId }: { taskId: number }) {
         </Link>
       </div>
 
-      <div className="rounded-t-map relative -mt-6 flex flex-col bg-white px-5 pt-6 pb-6 shadow-xl">
+      <div className="rounded-t-map lg:rounded-card lg:border-line relative -mt-6 flex flex-col bg-white px-5 pt-6 pb-6 shadow-xl lg:mt-0 lg:border lg:px-6 lg:shadow-md">
         <header className="flex items-start justify-between gap-3">
           <h1 id="relocation-title" className="text-h3 text-ink">
             {view.strefaDocelowa ? `Relokacja → ${view.strefaDocelowa.nazwa}` : 'Relokacja'}

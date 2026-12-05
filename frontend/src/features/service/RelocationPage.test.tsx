@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../../test/fixtures/auth'
+import { stubViewport } from '../../test/viewport'
 import { relocationHandlers, relocationViewFixture } from '../../test/fixtures/service/relocation'
 import { renderWithProviders } from '../../test/render'
 import { server } from '../../test/server'
@@ -271,6 +272,26 @@ describe('RelocationPage – deliver dialog', () => {
       '/serwis/zadania',
     )
     expect(screen.queryByRole('button', { name: 'Potwierdź zaparkowanie' })).not.toBeInTheDocument()
+  })
+})
+
+describe('RelocationPage – desktop (lg)', () => {
+  beforeEach(() => stubViewport(true))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the vehicle list and the confirmation on the right of the map', async () => {
+    renderPage()
+
+    const list = await screen.findByRole('list', { name: 'Pojazdy relokacji' })
+    expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Potwierdź zaparkowanie' })).toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    renderPage()
+
+    await screen.findByRole('list', { name: 'Pojazdy relokacji' })
+    await expectNoAxeViolations()
   })
 })
 

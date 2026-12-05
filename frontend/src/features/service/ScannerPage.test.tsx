@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubViewport } from '../../test/viewport'
 import { apiError } from '../../test/fixtures/auth'
 import {
   scooterDetailFixture,
@@ -201,5 +202,34 @@ describe('ScannerPage – camera fallback', () => {
 
     await lookUpByHand('SC-0203')
     expect(await foundHeading('SC-0203')).toBeInTheDocument()
+  })
+})
+
+describe('ScannerPage – desktop (lg)', () => {
+  beforeEach(() => stubViewport(true))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the typed code as the primary path, without the "Wpisz ID ręcznie" toggle', async () => {
+    renderPage()
+
+    expect(screen.queryByRole('button', { name: 'Wpisz ID ręcznie' })).toBeNull()
+    expect(screen.getByLabelText('ID hulajnogi (kod QR)')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Wizjer skanera kodów QR' })).toBeInTheDocument()
+  })
+
+  it('looks up a typed code straight from the form', async () => {
+    renderPage()
+
+    await userEvent.type(screen.getByLabelText('ID hulajnogi (kod QR)'), 'SC-0203')
+    await userEvent.click(screen.getByRole('button', { name: 'Szukaj' }))
+
+    expect(await foundHeading('SC-0203')).toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    renderPage()
+
+    await screen.findByLabelText('ID hulajnogi (kod QR)')
+    await expectNoAxeViolations()
   })
 })

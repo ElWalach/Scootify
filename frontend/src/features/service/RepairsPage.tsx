@@ -35,7 +35,7 @@ export default function RepairsPage() {
   ]
 
   return (
-    <div className="bg-surface flex min-h-[calc(100dvh-4rem)] flex-col gap-5 px-5 pt-8 pb-8">
+    <div className="bg-surface flex min-h-[calc(100dvh-4rem)] flex-col gap-5 px-5 pt-8 pb-8 lg:mx-auto lg:min-h-dvh lg:max-w-6xl lg:px-8 lg:pt-8">
       <h1 className="text-h2 text-brand">Naprawy</h1>
 
       {notice && (

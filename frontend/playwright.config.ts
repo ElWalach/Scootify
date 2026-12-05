@@ -41,6 +41,13 @@ export default defineConfig({
       testMatch: /client\.spec\.ts$/,
       use: { ...devices['Pixel 7'] },
     },
+    {
+      // Field-operator area at phone width: `chromium` (Desktop Chrome) runs the desktop sidebar layout, so this
+      // project keeps the phone path of service.spec.ts under test (issue #124).
+      name: 'service-phone',
+      testMatch: /service\.spec\.ts/,
+      use: { ...devices['Pixel 7'] },
+    },
   ],
   webServer: [
     {
