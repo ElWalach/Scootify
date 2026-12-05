@@ -52,6 +52,22 @@ Needs only a JDK 17+. Starts the backend on embedded Tomcat 11 at <http://localh
 The SQLite file is taken from `-Dscootify.db.path=...`, then env `SCOOTIFY_DB_PATH`, then `~/data/scootify/scootify.db`.
 Run all tests with `./mvnw -B verify`.
 
+## Simulation
+
+A background job (`SimulationScheduler`) keeps the demo fleet alive while the backend runs. Every tick (15 s by default):
+
+- a reservation that ran out is released (history row, no user);
+- a scooter on an active ride (`aktywny`) moves about 60 m in a random direction; a paused ride (`wstrzymany`) stands still;
+- every scooter occasionally (1 chance in 500 per tick) goes online or offline.
+
+Battery is not written during a ride. `RideSimulation` drains it from the ride's length when the ride is read and when
+it ends, so the drain is applied exactly once. The battery and the `do_naladowania` status change only at ride end.
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `-Dscootify.simulation=true` or env `SCOOTIFY_SIMULATION=true` | off (`DevServer` turns it on; `-Dscootify.simulation=false` opts out) | start the simulation with the app |
+| `-Dscootify.simulation.intervalSeconds=N` | `15` | seconds between ticks, a positive whole number |
+
 ## Dev accounts
 
 `DevServer` fills an **empty** database with demo data (50 scooters in Kraków, zones, pricing, ride history, fault
