@@ -10,6 +10,7 @@ import { endOk, pauseConflict, pauseOk, rideSummaryFixture } from '../../test/fi
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
 import { expectNoAxeViolations } from '../../test/a11y'
+import { mockViewport } from '../../test/matchMedia'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -215,5 +216,20 @@ describe('ActiveRidePage', () => {
 
     expect(router.state.location.pathname).toBe('/app/przejazd')
     expect(endCalls).not.toHaveBeenCalled()
+  })
+})
+
+describe('ActiveRidePage on desktop', () => {
+  it('puts the ride stats and the controls in a side panel next to the map', async () => {
+    mockViewport(1440)
+    server.use(...activeRide())
+    renderRide()
+
+    const controls = await screen.findByRole('region', { name: 'Sterowanie przejazdem' })
+    expect(within(controls).getByRole('button', { name: 'Zakończ przejazd' })).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Stan przejazdu' })).toBeVisible()
+    expect(screen.getByText('Przejazd w toku')).toBeVisible()
+
+    await expectNoAxeViolations()
   })
 })

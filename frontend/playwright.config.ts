@@ -36,6 +36,12 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
+      // Client area on a phone (bottom tabs, bottom sheets); the `chromium` project covers the desktop layout (#123).
+      name: 'client-phone',
+      testMatch: /client\.spec\.ts$/,
+      use: { ...devices['Pixel 7'] },
+    },
+    {
       // Field-operator area at phone width: `chromium` (Desktop Chrome) runs the desktop sidebar layout, so this
       // project keeps the phone path of service.spec.ts under test (issue #124).
       name: 'service-phone',

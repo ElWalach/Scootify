@@ -7,8 +7,10 @@ import { ApiError } from '../../api/client'
 import { ridesKeys, useActiveRide, useEndRide, usePauseRide, useResumeRide } from '../../api/rides'
 import type { Ride } from '../../api/rides'
 import { ScooterMap } from '../../components/map'
-import { Badge, BottomSheet, Button, EmptyState, ErrorState, Spinner } from '../../components/ui'
+import { Badge, Button, EmptyState, ErrorState, Spinner } from '../../components/ui'
+import { LG_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
 import { formatDuration, formatKm, formatPLN, formatPercent } from '../../lib/format'
+import { ClientPanel } from './ClientPanel'
 import { EndRideDialog } from './ride/EndRideDialog'
 import { elapsedSeconds, summaryPath, useNow } from './ride/utils'
 
@@ -78,7 +80,7 @@ export default function ActiveRidePage() {
 
 function Frame({ children, message }: { children: ReactNode; message: string | null }) {
   return (
-    <div className="px-5 pt-6 pb-8">
+    <div className="px-5 pt-6 pb-8 lg:mx-auto lg:max-w-5xl lg:px-8 lg:pt-8">
       <h1 className="sr-only">Aktywny przejazd</h1>
       {children}
       {message && (
@@ -108,6 +110,7 @@ function RideView({ ride, answeredAt, refreshFailed, message, onMessage, onEnded
   const resume = useResumeRide()
   const end = useEndRide()
   const [endOpen, setEndOpen] = useState(false)
+  const desktop = useMediaQuery(LG_QUERY)
 
   const paused = ride.status === 'wstrzymany'
   const toggling = pause.isPending || resume.isPending
@@ -145,77 +148,87 @@ function RideView({ ride, answeredAt, refreshFailed, message, onMessage, onEnded
   }
 
   return (
-    <div className="relative h-[calc(100dvh-4rem)] min-h-[32rem] overflow-hidden">
+    <div className="relative h-[calc(100dvh-4rem)] min-h-[32rem] overflow-hidden lg:flex">
       <h1 className="sr-only">Aktywny przejazd</h1>
-      <ScooterMap
-        scooters={[ride.hulajnoga]}
-        center={{ lat: ride.hulajnoga.szerokosc, lng: ride.hulajnoga.dlugosc }}
-        showLegend={false}
-        fill
-      />
+      <div className="absolute inset-0 lg:relative lg:inset-auto lg:order-2 lg:min-w-0 lg:flex-1">
+        <ScooterMap
+          scooters={[ride.hulajnoga]}
+          center={{ lat: ride.hulajnoga.szerokosc, lng: ride.hulajnoga.dlugosc }}
+          showLegend={false}
+          fill
+        />
+      </div>
 
-      <section
-        aria-label="Stan przejazdu"
-        className="rounded-card absolute inset-x-5 top-5 z-[1000] flex flex-col gap-4 bg-white p-5 shadow-md"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-ui text-ink">{paused ? 'Przejazd wstrzymany' : 'Przejazd w toku'}</p>
-          <Badge tone={paused ? 'warning' : 'info'}>{paused ? 'Wstrzymany' : 'Aktywny'}</Badge>
-        </div>
-        <p className="text-h1 text-brand tabular-nums">{formatDuration(elapsed)}</p>
-        <dl className="grid grid-cols-3 gap-2">
-          <Stat label="Koszt" value={formatPLN(ride.kosztBiezacy ?? 0)} />
-          <Stat label="Dystans" value={formatKm(ride.dystansKm)} />
-          <Stat label="Bateria" value={formatPercent(ride.hulajnoga.bateria)} />
-        </dl>
-        {refreshFailed && (
-          <p role="status" className="text-label text-warning-fg">
-            {REFRESH_FAILED_MESSAGE}
-          </p>
-        )}
-      </section>
-
-      <BottomSheet label="Sterowanie przejazdem">
-        <div className="flex items-start gap-3">
-          <span
-            aria-hidden
-            className="bg-warning-bg text-warning-fg flex size-9 shrink-0 items-center justify-center rounded-full"
-          >
-            <TriangleAlert size={18} />
-          </span>
-          <p className="text-body-ui text-ink">
-            Zakończ przejazd w strefie parkowania, aby uniknąć opłaty 20 zł.
-          </p>
-        </div>
-
-        {message && (
-          <p role="alert" className="text-body-ui text-danger-fg mt-4">
-            {message}
-          </p>
-        )}
-
-        <div className="mt-5 flex gap-3">
-          <Button variant="outline" className="flex-1" loading={toggling} onClick={onToggle}>
-            {paused ? 'Wznów' : 'Pauza'}
-          </Button>
-          <Button
-            variant="dark"
-            className="flex-1"
-            disabled={end.isPending}
-            onClick={() => setEndOpen(true)}
-          >
-            Zakończ przejazd
-          </Button>
-        </div>
-
-        <Link
-          to={`/app/zglos-usterke?hulajnoga=${ride.hulajnoga.id}`}
-          className="text-ui text-brand mt-4 inline-flex items-center gap-2"
+      {/* Phones: `contents`, so the overlays stay positioned over the map. Desktop: the side panel next to it. */}
+      <div className="lg:border-line contents lg:order-1 lg:flex lg:w-[380px] lg:shrink-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:border-r lg:bg-white">
+        <section
+          aria-label="Stan przejazdu"
+          className="rounded-card lg:border-line absolute inset-x-5 top-5 z-[1000] flex flex-col gap-4 bg-white p-5 shadow-md lg:static lg:z-auto lg:mx-5 lg:mt-5 lg:border lg:shadow-none"
         >
-          <TriangleAlert aria-hidden size={16} />
-          Problem z pojazdem? Zgłoś usterkę
-        </Link>
-      </BottomSheet>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-ui text-ink">{paused ? 'Przejazd wstrzymany' : 'Przejazd w toku'}</p>
+            <Badge tone={paused ? 'warning' : 'info'}>{paused ? 'Wstrzymany' : 'Aktywny'}</Badge>
+          </div>
+          <p className="text-h1 text-brand tabular-nums">{formatDuration(elapsed)}</p>
+          <dl className="grid grid-cols-3 gap-2">
+            <Stat label="Koszt" value={formatPLN(ride.kosztBiezacy ?? 0)} />
+            <Stat label="Dystans" value={formatKm(ride.dystansKm)} />
+            <Stat label="Bateria" value={formatPercent(ride.hulajnoga.bateria)} />
+          </dl>
+          {refreshFailed && (
+            <p role="status" className="text-label text-warning-fg">
+              {REFRESH_FAILED_MESSAGE}
+            </p>
+          )}
+        </section>
+
+        <ClientPanel label="Sterowanie przejazdem" presentation={desktop ? 'panel' : 'sheet'}>
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden
+              className="bg-warning-bg text-warning-fg flex size-9 shrink-0 items-center justify-center rounded-full"
+            >
+              <TriangleAlert size={18} />
+            </span>
+            <p className="text-body-ui text-ink">
+              Zakończ przejazd w strefie parkowania, aby uniknąć opłaty 20 zł.
+            </p>
+          </div>
+
+          {message && (
+            <p role="alert" className="text-body-ui text-danger-fg mt-4">
+              {message}
+            </p>
+          )}
+
+          <div className="mt-5 flex gap-3">
+            <Button
+              variant="outline"
+              className="flex-1 lg:whitespace-nowrap"
+              loading={toggling}
+              onClick={onToggle}
+            >
+              {paused ? 'Wznów' : 'Pauza'}
+            </Button>
+            <Button
+              variant="dark"
+              className="flex-1 lg:whitespace-nowrap"
+              disabled={end.isPending}
+              onClick={() => setEndOpen(true)}
+            >
+              Zakończ przejazd
+            </Button>
+          </div>
+
+          <Link
+            to={`/app/zglos-usterke?hulajnoga=${ride.hulajnoga.id}`}
+            className="text-ui text-brand mt-4 inline-flex items-center gap-2"
+          >
+            <TriangleAlert aria-hidden size={16} />
+            Problem z pojazdem? Zgłoś usterkę
+          </Link>
+        </ClientPanel>
+      </div>
 
       <EndRideDialog
         open={endOpen}

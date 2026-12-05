@@ -135,7 +135,7 @@ export default function ReportFaultPage() {
   const hint = paramId !== undefined ? 'Wybrana hulajnoga' : 'Ostatni przejazd'
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-3 pb-8">
+    <div className="flex flex-col gap-4 px-5 pt-3 pb-8 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:pt-6">
       <ReportsHeader title="Zgłoś usterkę" />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <ScooterPicker

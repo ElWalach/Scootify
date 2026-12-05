@@ -15,6 +15,7 @@ import { activeRide, ridesHandlers } from '../../test/fixtures/rides'
 import { renderApp } from '../../test/render'
 import { server } from '../../test/server'
 import { expectNoAxeViolations } from '../../test/a11y'
+import { mockViewport } from '../../test/matchMedia'
 
 vi.mock('react-leaflet', () => import('../../test/mockReactLeaflet'))
 
@@ -220,5 +221,40 @@ describe('ClientMapPage', () => {
     const { router } = setup(nearby, undefined, activeRide())
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/przejazd'))
     expect(await screen.findByRole('heading', { name: 'Aktywny przejazd' })).toBeVisible()
+  })
+})
+
+describe('ClientMapPage on desktop and tablet', () => {
+  it('desktop: the list and the details live in a side panel beside the map, with no dialog', async () => {
+    mockViewport(1440)
+    setup()
+
+    const list = await screen.findByRole('region', { name: 'W pobliżu' })
+    expect(within(list).getByRole('link', { name: 'Skanuj QR i jedź' })).toHaveAttribute(
+      'href',
+      '/app/odblokuj',
+    )
+    expect(screen.getByRole('searchbox')).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await userEvent.click(await within(list).findByRole('button', { name: /^SC-0427/ }))
+    const details = await screen.findByRole('region', { name: 'Szczegóły hulajnogi' })
+    expect(within(details).getByRole('link', { name: 'Odblokuj hulajnogę' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Wróć do mapy' })).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await expectNoAxeViolations()
+  })
+
+  it('tablet: the details open as a dialog over the map', async () => {
+    mockViewport(800)
+    setup()
+
+    await userEvent.click(await screen.findByRole('button', { name: /^SC-0427/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Szczegóły hulajnogi' })
+    expect(within(dialog).getByRole('button', { name: 'Zarezerwuj 10 min' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Wróć do mapy' })).not.toBeInTheDocument()
+
+    await expectNoAxeViolations()
   })
 })
