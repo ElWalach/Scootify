@@ -7,8 +7,8 @@ the same PR and say why in the description.
 
 ```
  React SPA (frontend/, Vite)  ──fetch /api/* (JSON, session cookie)──▶  Jakarta Servlets (Tomcat 11, /scootify)
-                                                                         ├─ api/      REST servlets (HTTP only)
-                                                                         ├─ service/  business rules, transactions
+  (WAR root, served under                                                ├─ api/      REST servlets (HTTP only)
+   /scootify/; SpaFallbackFilter)                                        ├─ service/  business rules, transactions
                                                                          ├─ repository/ SQL (PreparedStatement)
                                                                          └─ db/       Database (JDBC → SQLite file)
 ```
@@ -17,15 +17,17 @@ the same PR and say why in the description.
   no Spring, no ORM, no JSP for new features. Layering from stage 1 is kept: *servlet → repository → JDBC*,
   with a `service` layer added for business rules that span repositories or need a transaction.
 - **Frontend** is a separate SPA in `frontend/`. In development Vite proxies `/api` to Tomcat
-  (`http://localhost:8080/scootify`). Later the built SPA is packaged into the WAR (see issue "Serve SPA from WAR").
+  (`http://localhost:8080/scootify`). The Maven build (`frontend-maven-plugin`) builds the SPA with `VITE_BASE=/scootify/`
+  and copies it into the WAR root; `web/SpaFallbackFilter` serves `index.html` for client-side routes. `-Pskip-frontend`
+  builds the backend alone.
 - The REST API is also a deliverable on its own (course requirement §6): public, documented in `docs/api.md`.
-- Legacy server-rendered servlets (`/logowanie`, `/rejestracja`, `/hulajnogi`, `/wyloguj`) stay until the SPA is
-  served from the WAR; do not extend them.
+- The stage-1 server-rendered servlets were retired in #49; their behaviour is recorded in `docs/stage1.md`.
+  Do not add HTML servlets.
 
 ## 2. Backend conventions
 
 **Packages** (`pk.wieik.scootify`): `db`, `auth`, `repository`, `service`, `api` (REST servlets + filters + JSON
-helpers), `web` (legacy HTML servlets, listener), `model` (shared records/enums if needed).
+helpers), `web` (startup listener, SPA fallback filter), `model` (shared records/enums if needed).
 
 **Database**
 - File path resolution: system property `scootify.db.path` → env `SCOOTIFY_DB_PATH` → default
@@ -73,7 +75,7 @@ helpers), `web` (legacy HTML servlets, listener), `model` (shared records/enums 
   `TestServer.start()` (AppListener must see the temp DB). One DB + server per test class; tests must not depend
   on each other's rows. Keep PBKDF2 hashing in tests minimal (~0.3 s each).
 - `DevServer` (test scope) runs the backend on `:8080/scootify` without IntelliJ:
-  `./mvnw -q test-compile exec:java -Dexec.mainClass=pk.wieik.scootify.DevServer -Dexec.classpathScope=test`.
+  `./mvnw -q -Pskip-frontend test-compile exec:java -Dexec.mainClass=pk.wieik.scootify.DevServer -Dexec.classpathScope=test`.
 
 ## 3. Frontend conventions
 
@@ -99,6 +101,7 @@ frontend/src/
   no import line is needed. Route list (from the spec): public `/`, `/cennik`, `/mapa`, `/pomoc`, `/logowanie`, `/rejestracja`;
   client `/app/*`; service `/serwis/*`; admin `/admin/*`. Guards redirect by role (`RequireRole`).
 - UI copy is **Polish**, addressing the user with "Ty"; code, comments and commits in English.
+- URLs returned by the API (`/api/...`) must go through `resolveApiUrl` (`api/client.ts`) before rendering.
 - Styling only through Tailwind tokens from `docs/design/tokens.md` – no raw hex in components.
 - Server state lives in TanStack Query; no global store unless a PR justifies it. Polling (map) ≤ every 5 s.
 - Each screen matches its Figma reference in `docs/design/screens/` (PNG and/or layer outline `.md`).

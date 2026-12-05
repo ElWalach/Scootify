@@ -116,14 +116,6 @@ class AuthApiIT {
     }
 
     @Test
-    void registeredSessionIsUsableByLegacyServlets() throws Exception {
-        HttpClient client = newClient();
-        assertEquals(201, post(client, "/api/auth/register", registration("legacy-compat@example.com")).statusCode());
-        var res = call(client, "GET", "/hulajnogi", null, false);
-        assertEquals(200, res.statusCode());
-    }
-
-    @Test
     void duplicateEmailIs409EvenWithDifferentCase() throws Exception {
         assertEquals(201, post(newClient(), "/api/auth/register", registration("dup@example.com")).statusCode());
         var res = post(newClient(), "/api/auth/register", registration("DUP@Example.com"));

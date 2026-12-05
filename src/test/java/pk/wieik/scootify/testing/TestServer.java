@@ -3,6 +3,7 @@ package pk.wieik.scootify.testing;
 import org.apache.catalina.LifecycleException;
 import org.apache.catalina.WebResourceRoot;
 import org.apache.catalina.core.StandardContext;
+import org.apache.catalina.servlets.DefaultServlet;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.webresources.DirResourceSet;
 import org.apache.catalina.webresources.StandardRoot;
@@ -34,11 +35,23 @@ public final class TestServer implements AutoCloseable {
 
     /** Starts on a random free port. */
     public static TestServer start() throws Exception {
-        return new TestServer(startTomcat(0));
+        return new TestServer(startTomcat(0, null));
+    }
+
+    /**
+     * Starts on a random free port with {@code webapp} as the document root (static files such as a fake
+     * {@code index.html}). Unlike {@link #start()} it registers Tomcat's default servlet, as the real container does.
+     */
+    public static TestServer start(Path webapp) throws Exception {
+        return new TestServer(startTomcat(0, webapp));
     }
 
     /** Starts Tomcat on the given port (0 = random) and returns it; also used by DevServer. */
     public static Tomcat startTomcat(int port) throws Exception {
+        return startTomcat(port, null);
+    }
+
+    static Tomcat startTomcat(int port, Path webapp) throws Exception {
         Path classes = Path.of("target", "classes").toAbsolutePath();
         if (!Files.isDirectory(classes)) {
             throw new IllegalStateException("target/classes not found; compile first: " + classes);
@@ -49,7 +62,8 @@ public final class TestServer implements AutoCloseable {
         tomcat.setPort(port);
         tomcat.getConnector().setProperty("address", "127.0.0.1");
 
-        StandardContext ctx = (StandardContext) tomcat.addContext(CONTEXT_PATH, base.toString());
+        String docBase = webapp == null ? base.toString() : webapp.toAbsolutePath().toString();
+        StandardContext ctx = (StandardContext) tomcat.addContext(CONTEXT_PATH, docBase);
         ctx.setParentClassLoader(TestServer.class.getClassLoader()); // needed under exec:java
         ctx.setAddWebinfClassesResources(true);
         ctx.addLifecycleListener(new org.apache.catalina.startup.ContextConfig());
@@ -59,6 +73,10 @@ public final class TestServer implements AutoCloseable {
         WebResourceRoot resources = new StandardRoot(ctx);
         resources.addPreResources(new DirResourceSet(resources, "/WEB-INF/classes", classes.toString(), "/"));
         ctx.setResources(resources);
+        if (webapp != null) {
+            Tomcat.addServlet(ctx, "default", new DefaultServlet());
+            ctx.addServletMappingDecoded("/", "default");
+        }
 
         tomcat.start();
         return tomcat;

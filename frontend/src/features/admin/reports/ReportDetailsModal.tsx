@@ -1,5 +1,6 @@
 import { useForm } from 'react-hook-form'
 import { useState } from 'react'
+import { resolveApiUrl } from '../../../api/client'
 import type { AdminReportDetail, ReportUpdate } from '../../../api/admin/reports'
 import { useReport, useServiceStaff, useUpdateReport } from '../../../api/admin/reports'
 import {
@@ -82,7 +83,7 @@ function DetailsBody({ reportId }: { reportId: number }) {
 
       {r.zdjecie && (
         <img
-          src={r.zdjecie}
+          src={resolveApiUrl(r.zdjecie) ?? undefined}
           alt={`Zdjęcie usterki ${r.hulajnoga.kodQr}`}
           className="rounded-card max-h-64 w-full object-cover"
         />

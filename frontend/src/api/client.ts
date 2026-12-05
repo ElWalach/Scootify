@@ -27,13 +27,32 @@ export type ApiFetchOptions = {
 
 const GENERIC_ERROR = 'Coś poszło nie tak. Spróbuj ponownie.'
 
+/**
+ * URL of a backend endpoint (`path` is relative to `/api`, e.g. `/admin/rentals.csv`). The app's base path is
+ * prepended: `/api/...` in dev, `/scootify/api/...` when the SPA is served from the WAR (`BASE_URL`, see vite.config.ts).
+ */
+export function apiUrl(path: string): string {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  return `${base}/api${path.startsWith('/') ? path : `/${path}`}`
+}
+
 function buildUrl(path: string, query?: ApiFetchOptions['query']): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null) params.set(key, String(value))
   }
   const qs = params.toString()
-  return `/api${path.startsWith('/') ? path : `/${path}`}${qs ? `?${qs}` : ''}`
+  return `${apiUrl(path)}${qs ? `?${qs}` : ''}`
+}
+
+/**
+ * Use this for every URL the API hands you (photos, exports, …) before rendering it. Backend URLs are root-relative
+ * (`/api/uploads/x.jpg`), which would skip the WAR's `/scootify/` base path, so a `/api/...` value is re-based with
+ * `apiUrl`. Any other value (`null`, an absolute URL) is returned unchanged.
+ */
+export function resolveApiUrl(url: string | null): string | null {
+  if (url === null) return null
+  return url.startsWith('/api/') ? apiUrl(url.slice('/api'.length)) : url
 }
 
 async function toApiError(res: Response): Promise<ApiError> {

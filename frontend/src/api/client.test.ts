@@ -1,8 +1,45 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '../test/server'
-import { ApiError, apiFetch, apiUpload } from './client'
+import { ApiError, apiFetch, apiUpload, apiUrl, resolveApiUrl } from './client'
 import type { Page } from './types'
+
+describe('apiUrl', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is /api under the dev base path', () => {
+    expect(apiUrl('/me')).toBe('/api/me')
+    expect(apiUrl('admin/rentals.csv')).toBe('/api/admin/rentals.csv')
+  })
+
+  it('is prefixed with the app base path when served from the WAR (BASE_URL)', () => {
+    vi.stubEnv('BASE_URL', '/scootify/')
+    expect(apiUrl('/me')).toBe('/scootify/api/me')
+    expect(apiUrl('/uploads/a.jpg')).toBe('/scootify/api/uploads/a.jpg')
+  })
+})
+
+describe('resolveApiUrl', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('keeps null and non-API URLs unchanged', () => {
+    expect(resolveApiUrl(null)).toBeNull()
+    expect(resolveApiUrl('https://tile.openstreetmap.org/1/2/3.png')).toBe(
+      'https://tile.openstreetmap.org/1/2/3.png',
+    )
+    expect(resolveApiUrl('/mapa')).toBe('/mapa')
+  })
+
+  it('re-bases backend /api URLs under the dev base path (BASE_URL "/")', () => {
+    expect(resolveApiUrl('/api/uploads/a1b2c3d4.jpg')).toBe('/api/uploads/a1b2c3d4.jpg')
+  })
+
+  it('re-bases backend /api URLs under the WAR base path (BASE_URL "/scootify/")', () => {
+    vi.stubEnv('BASE_URL', '/scootify/')
+    expect(resolveApiUrl('/api/uploads/a1b2c3d4.jpg')).toBe('/scootify/api/uploads/a1b2c3d4.jpg')
+    expect(resolveApiUrl('https://example.com/api/x')).toBe('https://example.com/api/x')
+  })
+})
 
 describe('apiFetch', () => {
   it('prefixes /api, serialises the query and omits CSRF headers on GET', async () => {

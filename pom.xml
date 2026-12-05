@@ -82,4 +82,90 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+          Default: builds the React SPA (frontend/) with Node and npm downloaded by the plugin, and copies frontend/dist
+          into the WAR root, so target/scootify.war serves the app at /scootify/. Maven deactivates an activeByDefault
+          profile as soon as another profile of this POM is activated, which is how the two skip profiles below work.
+        -->
+        <profile>
+            <id>frontend</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.eirslett</groupId>
+                        <artifactId>frontend-maven-plugin</artifactId>
+                        <version>2.0.2</version>
+                        <configuration>
+                            <workingDirectory>frontend</workingDirectory>
+                            <installDirectory>${project.build.directory}</installDirectory>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>install-node-and-npm</id>
+                                <goals>
+                                    <goal>install-node-and-npm</goal>
+                                </goals>
+                                <configuration>
+                                    <nodeVersion>v24.22.3</nodeVersion>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>npm-ci</id>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <configuration>
+                                    <arguments>ci</arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>npm-build</id>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <phase>generate-resources</phase>
+                                <configuration>
+                                    <arguments>run build</arguments>
+                                    <environmentVariables>
+                                        <!-- The WAR is deployed as context /scootify, so the SPA lives under /scootify/. -->
+                                        <VITE_BASE>/scootify/</VITE_BASE>
+                                    </environmentVariables>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-war-plugin</artifactId>
+                        <configuration>
+                            <webResources>
+                                <resource>
+                                    <directory>${project.basedir}/frontend/dist</directory>
+                                </resource>
+                            </webResources>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Backend only: no Node download, no SPA in the WAR (what CI's backend job uses): mvn -Pskip-frontend ... -->
+        <profile>
+            <id>skip-frontend</id>
+        </profile>
+        <!-- Same as -Pskip-frontend: mvn -DskipFrontend=true ... -->
+        <profile>
+            <id>skip-frontend-property</id>
+            <activation>
+                <property>
+                    <name>skipFrontend</name>
+                    <value>true</value>
+                </property>
+            </activation>
+        </profile>
+    </profiles>
 </project>

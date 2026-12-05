@@ -156,6 +156,19 @@ describe('ReportsBoardPage – board', () => {
 })
 
 describe('ReportsBoardPage – details and tasks', () => {
+  it('renders the report photo through resolveApiUrl', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ReportsBoardPage />)
+
+    await user.click(
+      await within(await cardOf('SC-0125')).findByRole('button', { name: 'Szczegóły SC-0125' }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Szczegóły zgłoszenia' })
+    expect(
+      await within(dialog).findByRole('img', { name: 'Zdjęcie usterki SC-0125' }),
+    ).toHaveAttribute('src', '/api/uploads/a1b2c3d4.jpg')
+  })
+
   it('shows the history and moves a report to the next status with a note', async () => {
     const user = userEvent.setup()
     renderWithProviders(<ReportsBoardPage />)

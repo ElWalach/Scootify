@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { apiFetch } from '../client'
+import { apiFetch, apiUrl } from '../client'
 import type { ScooterRef } from '../reports'
 import type { Page } from '../types'
 
@@ -69,5 +69,5 @@ export function rentalsCsvUrl({ status, q, od, do: doTo, sort }: RentalQuery): s
     if (value) params.set(key, value)
   }
   const qs = params.toString()
-  return `/api/admin/rentals.csv${qs ? `?${qs}` : ''}`
+  return `${apiUrl('/admin/rentals.csv')}${qs ? `?${qs}` : ''}`
 }
