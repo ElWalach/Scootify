@@ -20,13 +20,16 @@ const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 
-export type ScooterMapProps = {
-  scooters: Scooter[]
+/** What a pin needs. A full `Scooter` fits, and so do the leaner scooters of the service map. */
+export type MapPin = Pick<Scooter, 'id' | 'kodQr' | 'status' | 'bateria' | 'szerokosc' | 'dlugosc'>
+
+export type ScooterMapProps<T extends MapPin = Scooter> = {
+  scooters: T[]
   zones?: Zone[]
   center?: LatLng
   selectedId?: number | null
-  onSelect?: (scooter: Scooter) => void
-  pinVariant?: (scooter: Scooter) => PinVariant
+  onSelect?: (scooter: T) => void
+  pinVariant?: (scooter: T) => PinVariant
   userLocation?: LatLng | null
   showLegend?: boolean
   /** Guests: pins are labelled generically ("Hulajnoga dostępna") instead of with code and battery. */
@@ -55,15 +58,21 @@ function Recenter({ center }: { center: LatLng }) {
   return null
 }
 
-type ScooterMarkerProps = {
-  scooter: Scooter
+type ScooterMarkerProps<T extends MapPin> = {
+  scooter: T
   variant: PinVariant
   label: string
   selected: boolean
-  onSelect?: (scooter: Scooter) => void
+  onSelect?: (scooter: T) => void
 }
 
-function ScooterMarker({ scooter, variant, label, selected, onSelect }: ScooterMarkerProps) {
+function ScooterMarker<T extends MapPin>({
+  scooter,
+  variant,
+  label,
+  selected,
+  onSelect,
+}: ScooterMarkerProps<T>) {
   const ref = useRef<LeafletMarker>(null)
   const icon = useMemo(() => createPinIcon(variant, label), [variant, label])
 
@@ -88,7 +97,7 @@ function ScooterMarker({ scooter, variant, label, selected, onSelect }: ScooterM
   )
 }
 
-function legendCounts(scooters: Scooter[], variantOf: (s: Scooter) => PinVariant): LegendCounts {
+function legendCounts<T>(scooters: T[], variantOf: (s: T) => PinVariant): LegendCounts {
   const counts: LegendCounts = { available: 0, lowBattery: 0 }
   for (const s of scooters) {
     const v = variantOf(s)
@@ -97,7 +106,7 @@ function legendCounts(scooters: Scooter[], variantOf: (s: Scooter) => PinVariant
   return counts
 }
 
-export function ScooterMap({
+export function ScooterMap<T extends MapPin = Scooter>({
   scooters,
   zones = [],
   center = DEFAULT_CENTER,
@@ -110,7 +119,7 @@ export function ScooterMap({
   fill = false,
   className,
   children,
-}: ScooterMapProps) {
+}: ScooterMapProps<T>) {
   const zoneTypes = useMemo(() => [...new Set(zones.map((z) => z.typ))] as ZoneType[], [zones])
 
   return (
