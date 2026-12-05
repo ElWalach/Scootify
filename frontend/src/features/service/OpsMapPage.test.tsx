@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubViewport } from '../../test/viewport'
 import { apiError } from '../../test/fixtures/auth'
 import { pageOf } from '../../test/fixtures/catalog'
 import {
@@ -211,5 +212,35 @@ describe('OpsMapPage – start', () => {
       'Zadanie jest przypisane do innego serwisanta.',
     )
     expect(router.state.location.pathname).toBe('/serwis')
+  })
+})
+
+describe('OpsMapPage – desktop (lg)', () => {
+  beforeEach(() => stubViewport(true))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('fills the main area with the map and puts the next task and the prioritised list in a right panel', async () => {
+    renderWithProviders(<OpsMapPage />, { route: '/serwis' })
+
+    const panel = await screen.findByRole('list', { name: 'Zadania wg priorytetu' })
+    const open = serviceTasksFixture.filter((task) => task.status === 'otwarte')
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(open.length)
+    expect(screen.getByRole('region', { name: 'Najbliższe zadanie' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Mapa hulajnóg' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Filtr mapy' })).toBeInTheDocument()
+  })
+
+  it('does not repeat the shift bar on the map (the sidebar shows it on desktop)', async () => {
+    renderWithProviders(<OpsMapPage />, { route: '/serwis' })
+
+    await screen.findByRole('list', { name: 'Zadania wg priorytetu' })
+    expect(screen.queryByText('Zmiana 14:00–22:00')).toBeNull()
+  })
+
+  it('has no axe violations', async () => {
+    renderWithProviders(<OpsMapPage />, { route: '/serwis' })
+
+    await screen.findByRole('list', { name: 'Zadania wg priorytetu' })
+    await expectNoAxeViolations()
   })
 })

@@ -35,6 +35,12 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // Field-operator area at a desktop viewport (the sidebar layout starts at lg, issue #124).
+      name: 'service-1280',
+      testMatch: /service\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+    },
   ],
   webServer: [
     {

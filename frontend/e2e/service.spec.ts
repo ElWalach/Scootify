@@ -9,9 +9,13 @@ test.describe('service technician', () => {
   }) => {
     await logIn(page, 'serwis', /\/serwis\/?$/)
 
+    // Phone: a list of cards; desktop (lg): a table with the same name. Both carry "Rozpocznij: …" per open task.
     await page.goto('/serwis/zadania')
-    const tasks = page.getByRole('list', { name: 'Lista zadań' })
-    await expect(tasks.getByRole('listitem').first()).toBeVisible()
+    const tasks = page
+      .getByRole('list', { name: 'Lista zadań' })
+      .or(page.getByRole('table', { name: 'Lista zadań' }))
+    await expect(tasks).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Rozpocznij: / }).first()).toBeVisible()
 
     // A scooter that needs a battery: `GET /api/scooters?status=do_naladowania` (public).
     const response = await request.get('/api/scooters', {
@@ -23,8 +27,10 @@ test.describe('service technician', () => {
     const code = elementy[0].kodQr
 
     // Headless Chromium has no camera: the scanner falls back to the typed code ("Wpisz ID ręcznie").
+    // On desktop the typed code is always open (no toggle), on phone it is opened first.
     await page.goto('/serwis/skanuj')
-    await page.getByRole('button', { name: 'Wpisz ID ręcznie', exact: true }).click()
+    const desktop = (page.viewportSize()?.width ?? 0) >= 1024
+    if (!desktop) await page.getByRole('button', { name: 'Wpisz ID ręcznie', exact: true }).click()
     await page.getByLabel('ID hulajnogi (kod QR)', { exact: true }).fill(code)
     await page.getByRole('button', { name: 'Szukaj', exact: true }).click()
     await expect(page.getByRole('heading', { name: `Wykryto: ${code}` })).toBeVisible()
