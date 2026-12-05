@@ -3,6 +3,93 @@
 Contract for every `/api/*` endpoint. Conventions below are binding for all endpoints (see also
 `docs/architecture.md` §2). Every new or changed endpoint is documented here in the same PR.
 
+## Contents
+
+- [Conventions](#conventions)
+- [Endpoints](#endpoints)
+  - [`GET /api/health`](#get-apihealth)
+- [Auth – `/api/auth/*`](#auth--apiauth)
+  - [`POST /api/auth/register`](#post-apiauthregister)
+  - [`POST /api/auth/login`](#post-apiauthlogin)
+  - [`POST /api/auth/logout`](#post-apiauthlogout)
+  - [`GET /api/auth/me`](#get-apiauthme)
+- [Scooter catalog – `/api/scooters`](#scooter-catalog--apiscooters)
+  - [`GET /api/scooters`](#get-apiscooters)
+  - [`GET /api/scooters/{id}`](#get-apiscootersid)
+  - [Reserving and renting – client role only](#reserving-and-renting--client-role-only)
+  - [`POST /api/scooters/{id}/reserve`](#post-apiscootersidreserve)
+  - [`DELETE /api/scooters/{id}/reserve`](#delete-apiscootersidreserve)
+  - [`POST /api/scooters/{id}/rent`](#post-apiscootersidrent)
+- [Public content – pricing, zones, stats, contact](#public-content--pricing-zones-stats-contact)
+  - [`GET /api/pricing`](#get-apipricing)
+  - [`GET /api/zones`](#get-apizones)
+  - [`GET /api/stats`](#get-apistats)
+  - [`POST /api/contact`](#post-apicontact)
+- [Rides – `/api/rides/*`](#rides--apirides)
+  - [`GET /api/rides/active`](#get-apiridesactive)
+  - [`POST /api/rides/{id}/pause` · `POST /api/rides/{id}/resume`](#post-apiridesidpause--post-apiridesidresume)
+  - [`POST /api/rides/{id}/end`](#post-apiridesidend)
+- [My account – `/api/me/*`](#my-account--apime)
+  - [`GET /api/me/rides?okres=&strona=&liczba=`](#get-apimeridesokresstronaliczba)
+  - [`GET /api/me/wallet`](#get-apimewallet)
+  - [`POST /api/me/wallet/topup`](#post-apimewallettopup)
+  - [`POST /api/me/wallet/packages`](#post-apimewalletpackages)
+  - [`GET /api/me/transactions?strona=&liczba=`](#get-apimetransactionsstronaliczba)
+  - [`GET /api/me`](#get-apime)
+  - [`PATCH /api/me`](#patch-apime)
+  - [`POST /api/me/password`](#post-apimepassword)
+- [Fault reports – `/api/reports`](#fault-reports--apireports)
+  - [`POST /api/reports`](#post-apireports)
+  - [`POST /api/reports/{id}/photo`](#post-apireportsidphoto)
+  - [`GET /api/uploads/{name}`](#get-apiuploadsname)
+  - [`GET /api/me/reports`](#get-apimereports)
+  - [`GET /api/me/last-scooter`](#get-apimelast-scooter)
+  - [`GET /api/reports` – staff listing](#get-apireports--staff-listing)
+  - [`GET /api/reports/{id}` – detail](#get-apireportsid--detail)
+  - [`PATCH /api/admin/reports/{id}` – assign, priority, status](#patch-apiadminreportsid--assign-priority-status)
+  - [`GET /api/admin/service-staff`](#get-apiadminservice-staff)
+  - [`GET /api/admin/tasks?status=&typ=&strona=&liczba=` – service tasks](#get-apiadmintasksstatustypstronaliczba--service-tasks)
+  - [`POST /api/admin/tasks` – manual service task](#post-apiadmintasks--manual-service-task)
+- [Admin – fleet](#admin--fleet)
+  - [`GET /api/admin/scooters`](#get-apiadminscooters)
+  - [`GET /api/admin/scooters/{id}`](#get-apiadminscootersid)
+  - [`POST /api/admin/scooters`](#post-apiadminscooters)
+  - [`PUT /api/admin/scooters/{id}`](#put-apiadminscootersid)
+  - [`DELETE /api/admin/scooters/{id}`](#delete-apiadminscootersid)
+  - [`PATCH /api/admin/scooters/{id}/status`](#patch-apiadminscootersidstatus)
+  - [`GET /api/admin/scooters/{id}/history`](#get-apiadminscootersidhistory)
+  - [`GET /api/admin/models`, `GET /api/admin/zones`](#get-apiadminmodels-get-apiadminzones)
+- [Admin – dashboard & rentals](#admin--dashboard--rentals)
+  - [`GET /api/admin/dashboard`](#get-apiadmindashboard)
+  - [`GET /api/admin/rentals`](#get-apiadminrentals)
+  - [`GET /api/admin/rentals.csv`](#get-apiadminrentalscsv)
+- [Admin – users](#admin--users)
+  - [`GET /api/admin/users?q=&rola=&zablokowany=&strona=&liczba=`](#get-apiadminusersqrolazablokowanystronaliczba)
+  - [`GET /api/admin/users/{id}`](#get-apiadminusersid)
+  - [`POST /api/admin/users`](#post-apiadminusers)
+  - [`PATCH /api/admin/users/{id}`](#patch-apiadminusersid)
+  - [`DELETE /api/admin/users/{id}`](#delete-apiadminusersid)
+- [Admin – pricing & zones](#admin--pricing--zones)
+  - [Pricing – `/api/admin/pricing`](#pricing--apiadminpricing)
+  - [Zones – `/api/admin/zones`](#zones--apiadminzones)
+- [Service – tasks & map](#service--tasks--map)
+  - [`GET /api/service/tasks?status=&typ=&moje=&lat=&lng=&strona=&liczba=`](#get-apiservicetasksstatustypmojelatlngstronaliczba)
+  - [`POST /api/service/tasks/{id}/start`](#post-apiservicetasksidstart)
+  - [`POST /api/service/tasks/{id}/complete`](#post-apiservicetasksidcomplete)
+  - [`GET /api/service/summary`](#get-apiservicesummary)
+  - [`GET /api/service/map`](#get-apiservicemap)
+- [Service – on-site actions](#service--on-site-actions)
+  - [`GET /api/service/scooters/by-code/{kodQr}`](#get-apiservicescootersby-codekodqr)
+  - [`POST /api/service/scooters/{id}/battery-swap`](#post-apiservicescootersidbattery-swap)
+  - [`POST /api/service/scooters/{id}/pickup`](#post-apiservicescootersidpickup)
+  - [`POST /api/service/scooters/{id}/tests`](#post-apiservicescootersidtests)
+  - [`GET /api/service/scooters/{id}/tests?strona=&liczba=`](#get-apiservicescootersidtestsstronaliczba)
+  - [`PATCH /api/service/reports/{id}`](#patch-apiservicereportsid)
+- [Service – relocation](#service--relocation)
+  - [`GET /api/service/relocations/{taskId}`](#get-apiservicerelocationstaskid)
+  - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/pickup`](#post-apiservicerelocationstaskidvehiclesscooteridpickup)
+  - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/deliver`](#post-apiservicerelocationstaskidvehiclesscooteriddeliver)
+
 ## Conventions
 
 **Base URL** – `http://<host>:8080/scootify/api` (Tomcat context `/scootify`, base path `/api`).
@@ -29,6 +116,13 @@ gets `401`.
 
 **CSRF** – every request other than `GET`, `HEAD`, `OPTIONS` must send the header `X-Requested-With: XMLHttpRequest`,
 otherwise `403 BRAK_UPRAWNIEN`.
+
+**Trying it with curl** – the examples share one cookie jar. Log in once with `curl -c jar -b jar …` (`-c` stores the
+`JSESSIONID` the server sends, `-b` sends it back), then pass `-c jar -b jar` to every call that needs the session.
+Log in as a dev account from the README: `JanKowalski` (client) for `/api/me/**`, `/api/rides/**` and rentals, `serwis`
+for `/api/service/**`, `admin` for `/api/admin/**`. Every non-`GET` example sends `X-Requested-With: XMLHttpRequest` and
+`Content-Type: application/json`. Photo and checklist uploads use `-F` (`multipart/form-data`, set by curl itself), so
+those examples send no JSON header.
 
 **Errors** – proper HTTP status and body:
 
@@ -135,7 +229,7 @@ carries a second `Set-Cookie: JSESSIONID=…; Expires=<+14 days>` so the cookie 
 `200` + `User` (fresh from the database), or `401 NIEZALOGOWANY` without a valid session.
 
 ```bash
-curl -i -c jar -X POST http://localhost:8080/scootify/api/auth/login -H 'X-Requested-With: XMLHttpRequest' \
+curl -i -c jar -b jar -X POST http://localhost:8080/scootify/api/auth/login -H 'X-Requested-With: XMLHttpRequest' \
   -H 'Content-Type: application/json' -d '{"login":"jan@example.com","haslo":"correct-horse-battery"}'
 curl -b jar http://localhost:8080/scootify/api/auth/me
 ```
@@ -250,7 +344,8 @@ scooter is `dostepna` or its previous reservation has expired. One active reserv
 - `409 NIEDOSTEPNA` / `409 AKTYWNA_REZERWACJA` – see the table above.
 
 ```bash
-curl -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' http://localhost:8080/scootify/api/scooters/1/reserve
+curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  http://localhost:8080/scootify/api/scooters/1/reserve
 ```
 
 ### `DELETE /api/scooters/{id}/reserve`
@@ -291,7 +386,8 @@ is `oplata_odblokowanie` of the active `minutowy` price-list entry (0 if none); 
   `{ "blad": { "kod": "BRAK_SRODKOW", "komunikat": "Niewystarczające środki na koncie. Wymagane: 5,00 zł.", "pola": {} } }`
 
 ```bash
-curl -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' http://localhost:8080/scootify/api/scooters/1/rent
+curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  http://localhost:8080/scootify/api/scooters/1/rent
 ```
 
 ## Public content – pricing, zones, stats, contact
@@ -364,7 +460,7 @@ Stores a message from the contact form.
   `HttpSession`; invalid submissions don't count, a new session starts a new quota).
 
 ```bash
-curl -i -c jar -X POST http://localhost:8080/scootify/api/contact \
+curl -i -c jar -b jar -X POST http://localhost:8080/scootify/api/contact \
   -H 'Content-Type: application/json' -H 'X-Requested-With: XMLHttpRequest' \
   -d '{"imie":"Anna","email":"anna@example.com","wiadomosc":"Dzień dobry, mam pytanie."}'
 ```
@@ -450,13 +546,11 @@ parking zone it was left in), a `historia_statusow` row, and – below 20 % – 
 If the balance would end below **−50 zł** the ride still ends and is booked, but its status is `nieoplacony`.
 
 ```bash
-curl -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   -d '{"szerokosc":52.25,"dlugosc":21.0}' http://localhost:8080/scootify/api/rides/7/end
 ```
 
 ## My account – `/api/me/*`
-
-<!-- Filled by #22, #23. Replace this comment with the section; keep other sections untouched. -->
 
 Every endpoint needs a logged-in user (`401 NIEZALOGOWANY` otherwise) and acts on that user only. Non-`GET` requests
 need `X-Requested-With: XMLHttpRequest` and `Content-Type: application/json`. Money is PLN, rounded HALF_UP to 2 decimals.
@@ -552,8 +646,6 @@ changes (the old login keeps working next to the new e-mail).
 
 ## Fault reports – `/api/reports`
 
-<!-- #23 documents the client side below (create, photo, uploads, /api/me/reports, /api/me/last-scooter). #32 appends the admin listing/management below this line. -->
-
 All endpoints need a logged-in user (`401 NIEZALOGOWANY` otherwise).
 
 `Report` object (returned by every endpoint here):
@@ -590,13 +682,13 @@ Body (JSON): `{ "hulajnogaId"?: 1, "kodQr"?: "SC-001", "kategoria": "hamulec", "
 - `404 NIE_ZNALEZIONO` – unknown scooter id / QR code.
 
 ```bash
-curl -b cookies -X POST http://localhost:8080/scootify/api/reports \
+curl -c jar -b jar -X POST http://localhost:8080/scootify/api/reports \
   -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
-  -d '{"kodQr":"SC-001","kategoria":"opona","opis":"Przebita dętka","niezdatna":true}'
+  -d '{"kodQr":"SC-0001","kategoria":"opona","opis":"Przebita dętka","niezdatna":true}'
 ```
 
 ```json
-{ "id": 7, "hulajnoga": { "id": 1, "kodQr": "SC-001" }, "kategoria": "opona", "opis": "Przebita dętka",
+{ "id": 7, "hulajnoga": { "id": 1, "kodQr": "SC-0001" }, "kategoria": "opona", "opis": "Przebita dętka",
   "niezdatna": true, "priorytet": "wysoki", "status": "nowe", "zdjecie": null, "utworzono": "2026-05-04T12:30:00" }
 ```
 
@@ -612,7 +704,7 @@ Body: `multipart/form-data` with the file in the field `zdjecie` (JPEG or PNG, �
 - `403 BRAK_UPRAWNIEN` – not the author and not staff. `404 NIE_ZNALEZIONO` – unknown report.
 
 ```bash
-curl -b cookies -X POST http://localhost:8080/scootify/api/reports/7/photo \
+curl -c jar -b jar -X POST http://localhost:8080/scootify/api/reports/7/photo \
   -H 'X-Requested-With: XMLHttpRequest' -F 'zdjecie=@usterka.jpg;type=image/jpeg'
 ```
 
@@ -655,7 +747,7 @@ Query (all optional, a blank value counts as absent):
 - `400 WALIDACJA` – an invalid filter value (`pola` names `status`, `priorytet`, `hulajnoga` or `przypisany`).
 
 ```json
-{ "elementy": [ { "id": 7, "hulajnoga": { "id": 1, "kodQr": "SC-001" }, "kategoria": "opona", "opis": "Przebita dętka",
+{ "elementy": [ { "id": 7, "hulajnoga": { "id": 1, "kodQr": "SC-0001" }, "kategoria": "opona", "opis": "Przebita dętka",
                   "niezdatna": true, "priorytet": "wysoki", "status": "przypisane",
                   "zglaszajacy": { "id": 9, "imieNazwisko": "Anna Nowak" },
                   "przypisany": { "id": 14, "imieNazwisko": "Piotr Serwis" }, "zdjecie": null,
@@ -703,7 +795,7 @@ previous status `otwarte` or `w_toku` to `wykonane`, by the administrator).
 Returns `200` with the detail (`GET /api/reports/{id}` shape).
 
 ```bash
-curl -b cookies -X PATCH http://localhost:8080/scootify/api/admin/reports/7 \
+curl -c jar -b jar -X PATCH http://localhost:8080/scootify/api/admin/reports/7 \
   -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   -d '{"przypisanyId":14,"status":"przypisane","notatka":"Pilne"}'
 ```
@@ -878,8 +970,8 @@ and `liczbaHulajnog`, the same as `GET /api/zones`. Zone create, update and dele
 *Admin – pricing & zones*.
 
 ```bash
-curl -b cookies.txt 'http://localhost:8080/scootify/api/admin/scooters?q=XM-2024&status=dostepna'
-curl -b cookies.txt -X PATCH -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+curl -b jar 'http://localhost:8080/scootify/api/admin/scooters?q=XM-2024&status=dostepna'
+curl -c jar -b jar -X PATCH -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   -d '{"status":"w_serwisie","notatka":"Wymiana hamulca"}' http://localhost:8080/scootify/api/admin/scooters/7/status
 ```
 
@@ -1075,7 +1167,7 @@ Rules (checked in the same database transaction as the write):
   `pakiety_uzytkownika`) → `409 KONFLIKT` (`pola.typ`). Other fields can still change.
 
 ```bash
-curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   -d '{"nazwa":"Pakiet 60","typ":"pakiet","cena":25,"minuty":60,"waznoscDni":30,"wyrozniony":true}' \
   http://localhost:8080/scootify/api/admin/pricing
 ```
@@ -1109,7 +1201,7 @@ Zone shape (also used by the public `GET /api/zones`):
 at once.
 
 ```bash
-curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   -d '{"nazwa":"Rynek","typ":"obszar","wielokat":[[51.11,17.03],[51.12,17.04],[51.11,17.05]]}' \
   http://localhost:8080/scootify/api/admin/zones
 ```
@@ -1169,7 +1261,7 @@ first (`utworzono`), then `id`.
 - `400 WALIDACJA` – `pola` names `status`, `typ`, `moje`, `lat`, `lng` (a lone `lat` or `lng` is refused).
 
 ```bash
-curl -b cookies 'http://localhost:8080/scootify/api/service/tasks?lat=52.23&lng=21.01&moje=false&liczba=50'
+curl -b jar 'http://localhost:8080/scootify/api/service/tasks?lat=52.23&lng=21.01&moje=false&liczba=50'
 ```
 
 ### `POST /api/service/tasks/{id}/start`
@@ -1204,7 +1296,7 @@ One `historia_statusow` row (`w_toku → wykonane`). Returns `200` with the task
 - `403 BRAK_UPRAWNIEN` – the task is assigned to another serwisant. `404` / `409` as above.
 
 ```bash
-curl -b cookies -X POST http://localhost:8080/scootify/api/service/tasks/12/complete \
+curl -c jar -b jar -X POST http://localhost:8080/scootify/api/service/tasks/12/complete \
   -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"notatka":"Przegląd OK"}'
 ```
 
@@ -1253,7 +1345,7 @@ calls with a body need `Content-Type: application/json`. Every action is one tra
 **`ScooterDetail`** object (returned by `by-code`, `battery-swap` and `pickup`):
 
 ```json
-{ "id": 3, "kodQr": "SC-003", "status": "do_naladowania", "bateria": 8, "szerokosc": 52.23, "dlugosc": 21.01,
+{ "id": 3, "kodQr": "SC-0003", "status": "do_naladowania", "bateria": 8, "szerokosc": 52.23, "dlugosc": 21.01,
   "model": { "id": 1, "producent": "Xiaomi", "nazwa": "Mi 4" },
   "strefa": { "id": 1, "nazwa": "Centrum" },
   "zadania": [ { "id": 12, "typ": "bateria", "priorytet": "wysoki", "status": "otwarte", "...": "as in GET /api/service/tasks" } ],
@@ -1274,7 +1366,7 @@ Looks the scooter up by its QR code. The automatic task rules run first (as on `
 - `404 NIE_ZNALEZIONO` – no scooter with this code.
 
 ```bash
-curl -b cookies http://localhost:8080/scootify/api/service/scooters/by-code/SC-003
+curl -b jar http://localhost:8080/scootify/api/service/scooters/by-code/SC-0003
 ```
 
 ### `POST /api/service/scooters/{id}/battery-swap`
@@ -1292,8 +1384,8 @@ No body. Rules:
 - `409 KONFLIKT` – the scooter is `w_uzyciu` (in a ride); nothing changes.
 
 ```bash
-curl -b cookies -X POST http://localhost:8080/scootify/api/service/scooters/3/battery-swap \
-  -H 'X-Requested-With: XMLHttpRequest'
+curl -c jar -b jar -X POST http://localhost:8080/scootify/api/service/scooters/3/battery-swap \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json'
 ```
 
 ### `POST /api/service/scooters/{id}/pickup`
@@ -1370,7 +1462,7 @@ another unresolved report of the scooter, it stays `w_serwisie`.
 - `409 KONFLIKT` – status unchanged, transition not allowed, report resolved, or the report is not yours yet.
 
 ```bash
-curl -b cookies -X PATCH http://localhost:8080/scootify/api/service/reports/7 \
+curl -c jar -b jar -X PATCH http://localhost:8080/scootify/api/service/reports/7 \
   -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   -d '{"status":"naprawione","notatka":"Wymieniono oponę"}'
 ```
@@ -1423,7 +1515,7 @@ is left as it is. A scooter that is `w_uzyciu` or `zarezerwowana` cannot be pick
 - `403` / `404` as above.
 
 ```bash
-curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' \
+curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   http://localhost:8080/scootify/api/service/relocations/12/vehicles/3/pickup
 ```
 
@@ -1454,7 +1546,7 @@ On success, in one transaction:
 - `422 POZA_STREFA` – the point is outside the target zone (`komunikat` contains the distance in metres).
 
 ```bash
-curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' \
+curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' \
   -F zdjecie=@parking.jpg;type=image/jpeg -F szerokosc=52.2301 -F dlugosc=21.0102 \
   -F 'checklista=["nie_blokuje_chodnika","stoi_pionowo","w_strefie"]' \
   http://localhost:8080/scootify/api/service/relocations/12/vehicles/3/deliver
