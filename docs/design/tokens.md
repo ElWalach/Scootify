@@ -16,11 +16,11 @@ Source of truth for the Tailwind v4 theme (`@theme` block in `frontend/src/index
 | `line`           | `#E0E0E0` | Borders, separators, disabled                                       |
 | `white`          | `#FFFFFF` | Cards, inputs                                                       |
 | `map`            | `#ECE9E4` | Map placeholder background                                          |
-| `success-bg/fg`  | `#E3F3E6` / `#2E7D4F` | Status "Dostępna", confirmations                        |
+| `success-bg/fg`  | `#E3F3E6` / `#2A7549` | Status "Dostępna", confirmations (fg darkened from Figma `#2E7D4F`: AA on bg) |
 | `danger-bg/fg`   | `#FCE8E6` / `#C0392B` | Form errors, faults, status "W serwisie", delete        |
 | `info-bg/fg`     | `#E5EDFB` / `#2F5DA8` | Status "W użyciu", info messages                        |
-| `warning-bg/fg`  | `#FFE3D3` / `#B4572B` | Low battery, out of zone, status "Do naładowania"       |
-| `muted`          | `#6B6B6B` | Secondary text (captions, placeholders) – must keep WCAG AA on white |
+| `warning-bg/fg`  | `#FFE3D3` / `#A64D25` | Low battery, out of zone, status "Do naładowania" (fg darkened from Figma `#B4572B`: 3.96:1 on bg, now 4.63:1) |
+| `muted`          | `#666666` | Secondary text (captions, placeholders) – WCAG AA on white, surface, map and tinted badge bg (darkened from Figma `#6B6B6B`: 4.36–4.40:1 on map/warning-bg) |
 
 Status badge mapping (scooter `status`):
 `dostepna` → success · `zarezerwowana` → accent/brand outline · `w_uzyciu` → info · `do_naladowania` → warning · `w_serwisie` → danger.

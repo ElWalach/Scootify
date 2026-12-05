@@ -16,15 +16,15 @@ const COLOR_TOKENS: Record<string, string> = {
   line: '#e0e0e0',
   white: '#ffffff',
   map: '#ece9e4',
-  muted: '#6b6b6b',
+  muted: '#666666',
   'success-bg': '#e3f3e6',
-  'success-fg': '#2e7d4f',
+  'success-fg': '#2a7549',
   'danger-bg': '#fce8e6',
   'danger-fg': '#c0392b',
   'info-bg': '#e5edfb',
   'info-fg': '#2f5da8',
   'warning-bg': '#ffe3d3',
-  'warning-fg': '#b4572b',
+  'warning-fg': '#a64d25',
 }
 
 const require = createRequire(import.meta.url)
@@ -70,6 +70,52 @@ beforeAll(async () => {
   builtCss = compiler.build(candidates)
 })
 
+/** WCAG 2.x relative luminance and contrast ratio of two `#rrggbb` colors. */
+function luminance(hex: string): number {
+  const channel = (shift: number) => {
+    const value = (parseInt(hex.slice(1), 16) >> shift) & 255
+    const c = value / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+}
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/** Text/background pairs the components actually render. Normal text needs WCAG AA: 4.5:1. */
+const TEXT_ON_BACKGROUND: [text: string, background: string][] = [
+  ['ink', 'white'],
+  ['ink', 'surface'],
+  ['muted', 'white'],
+  ['muted', 'surface'],
+  ['muted', 'map'],
+  ['muted', 'success-bg'],
+  ['muted', 'warning-bg'],
+  ['muted', 'danger-bg'],
+  ['muted', 'info-bg'],
+  ['brand', 'white'],
+  ['brand', 'surface'],
+  ['white', 'brand'],
+  ['white', 'brand-2'],
+  ['white', 'ink'],
+  ['accent', 'ink'],
+  ['accent', 'brand'],
+  ['line', 'ink'],
+  ['danger-fg', 'white'],
+  ['danger-fg', 'surface'],
+  ['danger-fg', 'danger-bg'],
+  ['success-fg', 'white'],
+  ['success-fg', 'surface'],
+  ['success-fg', 'success-bg'],
+  ['info-fg', 'white'],
+  ['info-fg', 'info-bg'],
+  ['warning-fg', 'white'],
+  ['warning-fg', 'surface'],
+  ['warning-fg', 'warning-bg'],
+]
+
 describe('design tokens', () => {
   it('renders an element with the bg-brand class', () => {
     render(<div data-testid="brand-block" className="bg-brand" />)
@@ -110,6 +156,17 @@ describe('design tokens', () => {
     expect(builtCss).toMatch(/body\s*{[^}]*color:\s*var\(--color-ink\)/)
     expect(builtCss).toMatch(/body\s*{[^}]*background-color:\s*var\(--color-white\)/)
     expect(builtCss).toMatch(/h1[^{]*{[^}]*font-family:\s*var\(--font-display\)/)
+  })
+
+  it.each(TEXT_ON_BACKGROUND)('text-%s on bg-%s meets WCAG AA (4.5:1)', (text, background) => {
+    const ratio = contrast(COLOR_TOKENS[text], COLOR_TOKENS[background])
+    expect(ratio).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('stops animations and transitions when the user prefers reduced motion', () => {
+    expect(builtCss).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*{[^@]*animation:\s*none[^@]*transition:\s*none/,
+    )
   })
 
   it('draws the focus-visible ring in the accent color', () => {
