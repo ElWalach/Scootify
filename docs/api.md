@@ -578,6 +578,8 @@ Body (JSON): `{ "hulajnogaId"?: 1, "kodQr"?: "SC-001", "kategoria": "hamulec", "
   `niezdatna` defaults to `false`.
 - **Priority** – `hamulec` → `pilne`; `opona`, `oswietlenie` → `wysoki`; `bateria` → `sredni`; `kod_qr`, `inne` →
   `niski`. `niezdatna: true` raises anything below `wysoki` to `wysoki`.
+- **Service task** – every new report, `niezdatna` or not, gets a `naprawa` task (`otwarte`, same priority, unassigned)
+  when the automatic rules run right after creation (`TaskGenerator`, see *Service – tasks & map*).
 - **Side-effects of `niezdatna: true`** (one transaction): the scooter becomes `w_serwisie` (its reservation, if any,
   is cleared) and a `historia_statusow` row is written – unless it is `w_uzyciu` (the ride is not interrupted) or
   already `w_serwisie`; in every case a service task `naprawa` (`otwarte`, same priority) is created for the report.
@@ -1113,9 +1115,132 @@ curl -b cookies.txt -X POST -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Ty
 
 ## Service – tasks & map
 
-<!-- Filled by #41. Replace this comment with the section; keep other sections untouched. -->
+All four endpoints need a `serwisant` or an `administrator` (`401` anonymous, `403` other roles and blocked accounts).
+Non-GET calls need the CSRF header; `POST …/complete` needs `Content-Type: application/json`.
 
-_Not implemented yet._
+**Reads run the automatic rules first.** `TaskGenerator` is idempotent: it adds a task only where none is open yet, so
+repeated runs change nothing. It runs at application start, after a ride ends, after a report is created and before
+each read of the endpoints below.
+
+- battery below 20 % and no open `bateria` task → `bateria`, priority `wysoki` below 10 %, otherwise `sredni`;
+- unresolved report (`nowe`, `przypisane`, `w_naprawie`) without any `naprawa` task → `naprawa` with the report's
+  priority and assignee (a reopened report keeps its closed task, as in #32);
+- `dostepna` or `do_naladowania` scooter outside every `obszar` and `parkowanie` zone, without an open `poza_strefa`
+  task → `poza_strefa`, priority `sredni`.
+
+Each task the rules create gets one `historia_statusow` row (`encja = zadanie`, no previous status → `otwarte`).
+
+**`ServiceTask`** object (returned by the list, `start` and `complete`):
+
+```json
+{ "id": 12, "typ": "bateria", "priorytet": "wysoki", "status": "otwarte",
+  "hulajnoga": { "id": 3, "kodQr": "SC-003", "bateria": 8, "szerokosc": 52.23, "dlugosc": 21.01, "status": "do_naladowania" },
+  "hulajnogi": [], "zgloszenie": null, "strefaDocelowa": null, "odleglosc": 412,
+  "notatka": "Niski poziom baterii (8%)", "utworzono": "2026-05-04T12:30:00", "wykonano": null, "przypisany": null }
+```
+
+| Field | Notes |
+|---|---|
+| `hulajnoga` | the scooter (`id`, `kodQr`, `bateria`, `szerokosc`, `dlugosc`, `status` = the scooter's own status); `null` for relocations |
+| `hulajnogi` | relocations only: `[ { "hulajnoga": {…}, "status": "do_pobrania" \| "w_vanie" \| "dostarczona" } ]`, otherwise `[]` |
+| `zgloszenie` | `{ id, kategoria }` of the report, or `null` |
+| `strefaDocelowa` | `{ id, nazwa }` of the target zone, or `null` |
+| `przypisany` | `{ id, imieNazwisko }` or `null` (unassigned) |
+| `odleglosc` | metres from `lat`/`lng`; for relocations the nearest vehicle not yet delivered; `null` without a point |
+| `notatka`, `utworzono`, `wykonano` | ISO local times; `wykonano` is set when `wykonane` |
+
+### `GET /api/service/tasks?status=&typ=&moje=&lat=&lng=&strona=&liczba=`
+
+Paged (`Page<ServiceTask>`) in the order below. Every serwisant sees every task, assigned or not.
+
+| param | meaning |
+|---|---|
+| `status` | `otwarte` \| `w_toku` \| `wykonane`. Absent: the open tasks (`otwarte` and `w_toku`) |
+| `typ` | `bateria` \| `naprawa` \| `relokacja` \| `poza_strefa` \| `przeglad` |
+| `moje` | `true`: only tasks assigned to the caller; `false` or absent: all |
+| `lat`, `lng` | a point, both or neither (`lat` −90…90, `lng` −180…180). Adds `odleglosc` and orders by it inside a priority |
+| `strona`, `liczba` | standard pagination (`liczba` default 20, max 100) |
+
+**Order**: priority `pilne` → `wysoki` → `sredni` → `niski`; then distance ascending (no distance last); then oldest
+first (`utworzono`), then `id`.
+
+- `200` – `Page<ServiceTask>`.
+- `400 WALIDACJA` – `pola` names `status`, `typ`, `moje`, `lat`, `lng` (a lone `lat` or `lng` is refused).
+
+```bash
+curl -b cookies 'http://localhost:8080/scootify/api/service/tasks?lat=52.23&lng=21.01&moje=false&liczba=50'
+```
+
+### `POST /api/service/tasks/{id}/start`
+
+No body. The task must be `otwarte` or `w_toku`:
+
+- an unassigned `otwarte` task becomes `w_toku` and is assigned to the caller; one `historia_statusow` row
+  (`otwarte → w_toku`, by the caller);
+- the same assignee starting a task already `w_toku` gets `200` with the task unchanged (no new history row).
+
+- `200` – the `ServiceTask`.
+- `404 NIE_ZNALEZIONO` – unknown or non-numeric id.
+- `409 KONFLIKT` – the task is assigned to someone else (even if it is only `otwarte`), or it is `wykonane` / `anulowane`.
+
+### `POST /api/service/tasks/{id}/complete`
+
+Body: a JSON object, `{}` or `{ "notatka": "Wymieniono hamulec" }`. `notatka` is optional, trimmed, ≤ 500 characters
+(blank = none). The note is written to the status history row of the completion; the task's own `notatka` stays.
+
+Rules, checked in this order:
+
+1. the task must be `w_toku` – otherwise `409` (not started, or already finished);
+2. it must be assigned to the caller – otherwise `403`;
+3. only `przeglad` and `poza_strefa` can be completed here. `bateria`, `naprawa` and `relokacja` are closed by their own
+   steps (#42, #43) – `409` for now;
+4. a `poza_strefa` scooter is first moved to the centroid of the nearest `parkowanie` zone (`szerokosc`, `dlugosc`,
+   `strefa_id` of the scooter change). Without any parking zone: `409`.
+
+One `historia_statusow` row (`w_toku → wykonane`). Returns `200` with the task (`status: "wykonane"`, `wykonano` set).
+
+- `400 WALIDACJA` – body not a JSON object or no `application/json`; `notatka` not a string or longer than 500 (`pola.notatka`).
+- `403 BRAK_UPRAWNIEN` – the task is assigned to another serwisant. `404` / `409` as above.
+
+```bash
+curl -b cookies -X POST http://localhost:8080/scootify/api/service/tasks/12/complete \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"notatka":"Przegląd OK"}'
+```
+
+### `GET /api/service/summary`
+
+Today's progress (Europe/Warsaw day), the open tasks per kind and the shift:
+
+```json
+{ "wykonaneDzis": 4, "wszystkieDzis": 11,
+  "liczniki": { "bateria": 3, "usterki": 1, "pozaStrefa": 2, "relokacja": 0 },
+  "zmiana": { "od": "08:00", "do": "16:00", "van": "KR 4521S" } }
+```
+
+- `wykonaneDzis` – tasks of any type completed today.
+- `wszystkieDzis` – tasks still open (`otwarte`, `w_toku`) plus those completed today (the day's workload).
+- `liczniki` – open tasks per kind: `bateria`, `usterki` (= `naprawa`), `pozaStrefa` (= `poza_strefa`), `relokacja`.
+- `zmiana` – static configuration of the shift, not stored in the database.
+
+`200` only; `401`/`403` as above.
+
+### `GET /api/service/map`
+
+Scooters that need intervention, and all zones for the map:
+
+```json
+{ "hulajnogi": [ { "id": 3, "kodQr": "SC-003", "bateria": 8, "szerokosc": 52.23, "dlugosc": 21.01,
+                   "status": "do_naladowania", "powod": "bateria" } ],
+  "strefy": [ { "id": 1, "nazwa": "Centrum", "typ": "parkowanie",
+                "wielokat": [[52.225, 21.005], [52.225, 21.015], [52.235, 21.015], [52.235, 21.005]] } ] }
+```
+
+- `hulajnogi` – a scooter with an open task of kind `bateria`, `naprawa`, `poza_strefa`, or a relocation vehicle that is
+  not delivered yet. Each scooter appears once; `powod` is the strongest reason: `usterka` (`naprawa`) >
+  `relokacja` > `poza_strefa` > `bateria`.
+- `strefy` – all zones; `wielokat` lists the vertices as `[lat, lng]`.
+
+`200` only; `401`/`403` as above.
 
 ## Service – on-site actions
 
