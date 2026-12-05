@@ -8,18 +8,22 @@ import { Button, Field } from '../../components/ui'
 import { QrScanner } from '../../components/qr'
 import { taskTitle } from './tasks/display'
 import { ScooterSheet } from './scanner/ScooterSheet'
+import { useIsDesktop } from './useIsDesktop'
 
 /**
  * Serwis-03 · Skaner QR: the camera reads the code on the scooter's handlebar, or the serwisant types it. The found
  * scooter is shown in a sheet with "Wymień baterię" and "Pobierz do vana". `?zadanie=<id>` (from the task list)
  * names the task the visit is for.
+ * Desktop (lg): the typed code is the primary path (always open, beside a smaller viewfinder).
  */
 export default function ScannerPage() {
   const [params] = useSearchParams()
   const taskId = Number(params.get('zadanie')) || null
   const [code, setCode] = useState<string | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
+  const isDesktop = useIsDesktop()
   const lookup = useScooterByCode(code)
+  const manualVisible = isDesktop || manualOpen
 
   /** Same code again (typed while its sheet is open) refetches instead of keeping the old answer. */
   const search = (value: string) => {
@@ -29,30 +33,42 @@ export default function ScannerPage() {
   }
 
   return (
-    <div className="bg-ink flex min-h-[calc(100dvh-4rem)] flex-col gap-6 px-5 pt-8 pb-8 text-white">
-      <header className="flex flex-col gap-2 text-center">
+    <div className="bg-ink flex min-h-[calc(100dvh-4rem)] flex-col gap-6 px-5 pt-8 pb-8 text-white lg:min-h-dvh lg:px-8 lg:pt-8">
+      <header className="flex flex-col gap-2 text-center lg:text-left">
         <h1 className="text-h2">Skanuj kod QR</h1>
         <p className="text-body-ui text-line">Nakieruj aparat na kod QR na kierownicy pojazdu</p>
       </header>
 
       {taskId !== null && <TaskContext taskId={taskId} />}
 
-      <QrScanner active={code === null} onDecode={search} />
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10">
+        <QrScanner
+          active={code === null}
+          onDecode={search}
+          className="lg:max-w-[200px] lg:self-center"
+        />
 
-      <div className="flex flex-col items-center gap-4">
-        <button
-          type="button"
-          aria-expanded={manualOpen}
-          onClick={() => setManualOpen((open) => !open)}
-          className="text-ui flex h-11 items-center gap-2 rounded-full border border-white/40 px-5 font-semibold text-white hover:bg-white/10"
-        >
-          <PencilLine aria-hidden size={18} />
-          Wpisz ID ręcznie
-        </button>
-        {manualOpen && <ManualCodeForm onSearch={search} />}
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col items-center gap-4">
+            {!isDesktop && (
+              <button
+                type="button"
+                aria-expanded={manualOpen}
+                onClick={() => setManualOpen((open) => !open)}
+                className="text-ui flex h-11 items-center gap-2 rounded-full border border-white/40 px-5 font-semibold text-white hover:bg-white/10"
+              >
+                <PencilLine aria-hidden size={18} />
+                Wpisz ID ręcznie
+              </button>
+            )}
+            {manualVisible && <ManualCodeForm onSearch={search} />}
+          </div>
+
+          {code !== null && (
+            <ScooterSheet code={code} lookup={lookup} onRescan={() => setCode(null)} />
+          )}
+        </div>
       </div>
-
-      {code !== null && <ScooterSheet code={code} lookup={lookup} onRescan={() => setCode(null)} />}
     </div>
   )
 }
