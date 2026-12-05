@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Priority, ScooterStatus } from '../../components/ui'
-import { apiFetch } from '../client'
+import { apiFetch, apiUrl } from '../client'
 import type { ReportCategory, ScooterRef } from '../reports'
 import type { Page, Scooter } from '../types'
 
@@ -87,5 +87,5 @@ export function useAdminScooters(query: AdminScootersQuery = { liczba: FLEET_PAG
 /** Link to the CSV export of one day's rentals (“Raport dzienny”), served by the backend as an attachment. */
 export function dailyRentalsCsvUrl(day: string): string {
   const params = new URLSearchParams({ od: day, do: day })
-  return `/api/admin/rentals.csv?${params.toString()}`
+  return `${apiUrl('/admin/rentals.csv')}?${params.toString()}`
 }

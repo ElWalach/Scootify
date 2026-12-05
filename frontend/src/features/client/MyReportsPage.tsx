@@ -1,6 +1,7 @@
 import { Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { apiUrl } from '../../api/client'
 import { useMyReports } from '../../api/reports'
 import type { Report } from '../../api/reports'
 import {
@@ -91,7 +92,7 @@ function ReportCard({ report }: { report: Report }) {
       )}
       {report.zdjecie && (
         <a
-          href={`/api/uploads/${report.zdjecie}`}
+          href={apiUrl(`/uploads/${report.zdjecie}`)}
           target="_blank"
           rel="noreferrer"
           className="text-label text-brand self-start underline"

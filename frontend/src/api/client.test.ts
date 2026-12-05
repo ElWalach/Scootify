@@ -1,8 +1,23 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '../test/server'
-import { ApiError, apiFetch, apiUpload } from './client'
+import { ApiError, apiFetch, apiUpload, apiUrl } from './client'
 import type { Page } from './types'
+
+describe('apiUrl', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is /api under the dev base path', () => {
+    expect(apiUrl('/me')).toBe('/api/me')
+    expect(apiUrl('admin/rentals.csv')).toBe('/api/admin/rentals.csv')
+  })
+
+  it('is prefixed with the app base path when served from the WAR (BASE_URL)', () => {
+    vi.stubEnv('BASE_URL', '/scootify/')
+    expect(apiUrl('/me')).toBe('/scootify/api/me')
+    expect(apiUrl('/uploads/a.jpg')).toBe('/scootify/api/uploads/a.jpg')
+  })
+})
 
 describe('apiFetch', () => {
   it('prefixes /api, serialises the query and omits CSRF headers on GET', async () => {

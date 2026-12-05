@@ -27,13 +27,22 @@ export type ApiFetchOptions = {
 
 const GENERIC_ERROR = 'Coś poszło nie tak. Spróbuj ponownie.'
 
+/**
+ * URL of a backend endpoint (`path` is relative to `/api`, e.g. `/admin/rentals.csv`). The app's base path is
+ * prepended: `/api/...` in dev, `/scootify/api/...` when the SPA is served from the WAR (`BASE_URL`, see vite.config.ts).
+ */
+export function apiUrl(path: string): string {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  return `${base}/api${path.startsWith('/') ? path : `/${path}`}`
+}
+
 function buildUrl(path: string, query?: ApiFetchOptions['query']): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null) params.set(key, String(value))
   }
   const qs = params.toString()
-  return `/api${path.startsWith('/') ? path : `/${path}`}${qs ? `?${qs}` : ''}`
+  return `${apiUrl(path)}${qs ? `?${qs}` : ''}`
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
