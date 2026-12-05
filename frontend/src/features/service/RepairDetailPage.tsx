@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useStaffReport } from '../../api/service/repairs'
 import type { StaffReportDetail } from '../../api/service/repairs'
 import { useScooter } from '../../api/catalog'
+import { resolveApiUrl } from '../../api/client'
 import {
   Badge,
   EmptyState,
@@ -126,7 +127,7 @@ function ReportPhoto({ url }: { url: string | null }) {
   if (url) {
     return (
       <img
-        src={url}
+        src={resolveApiUrl(url) ?? undefined}
         alt="Zdjęcie zgłoszenia"
         className="rounded-btn bg-line h-48 w-full object-cover"
       />

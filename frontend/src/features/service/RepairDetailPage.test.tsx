@@ -59,10 +59,8 @@ describe('RepairDetailPage – report and vehicle', () => {
     )
     renderApp(DETAIL)
 
-    expect(await screen.findByRole('img', { name: 'Zdjęcie zgłoszenia' })).toHaveAttribute(
-      'src',
-      '/api/uploads/abc.jpg',
-    )
+    const photo = await screen.findByRole('img', { name: 'Zdjęcie zgłoszenia' })
+    expect(photo.getAttribute('src')).toMatch(/\/api\/uploads\/abc\.jpg$/)
   })
 
   it('shows an error when the report cannot be loaded', async () => {
