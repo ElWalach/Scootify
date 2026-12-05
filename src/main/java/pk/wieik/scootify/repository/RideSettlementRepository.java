@@ -10,8 +10,8 @@ import java.util.Optional;
 
 /**
  * Everything ending a ride touches besides the {@code przejazdy} row: tariff and what the user holds (packages,
- * subscription), the wallet ({@code saldo} + {@code transakcje}), the scooter's state after the ride and the
- * automatic low-battery service task. Every method uses the caller's connection (one transaction).
+ * subscription), the wallet ({@code saldo} + {@code transakcje}) and the scooter's state after the ride. Every method
+ * uses the caller's connection (one transaction). Service tasks are created by {@code TaskGenerator}.
  */
 public class RideSettlementRepository {
     public record MinuteTariff(double odblokowanie, double stawka) {}
@@ -160,39 +160,5 @@ public class RideSettlementRepository {
             ps.setInt(7, scooterId);
             ps.executeUpdate();
         }
-    }
-
-    /** Opens a {@code bateria} service task unless one is already open for the scooter; true when it was created. */
-    public boolean openBatteryTask(Connection c, int scooterId, String priority, String note, String at)
-            throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM zadania_serwisowe WHERE hulajnoga_id = ? "
-                + "AND typ = 'bateria' AND status IN ('otwarte', 'w_toku')")) {
-            ps.setInt(1, scooterId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) return false;
-            }
-        }
-        int taskId;
-        try (PreparedStatement ps = c.prepareStatement("INSERT INTO zadania_serwisowe (typ, hulajnoga_id, priorytet, "
-                + "status, notatka, utworzono) VALUES ('bateria', ?, ?, 'otwarte', ?, ?)",
-                java.sql.Statement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, scooterId);
-            ps.setString(2, priority);
-            ps.setString(3, note);
-            ps.setString(4, at);
-            ps.executeUpdate();
-            try (ResultSet keys = ps.getGeneratedKeys()) {
-                keys.next();
-                taskId = keys.getInt(1);
-            }
-        }
-        try (PreparedStatement ps = c.prepareStatement("INSERT INTO historia_statusow (encja, encja_id, z_statusu, "
-                + "na_status, notatka, zmieniono) VALUES ('zadanie', ?, NULL, 'otwarte', ?, ?)")) {
-            ps.setInt(1, taskId);
-            ps.setString(2, note);
-            ps.setString(3, at);
-            ps.executeUpdate();
-        }
-        return true;
     }
 }

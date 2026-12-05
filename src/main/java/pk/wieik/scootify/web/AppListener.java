@@ -6,6 +6,7 @@ import jakarta.servlet.annotation.WebListener;
 import pk.wieik.scootify.db.Database;
 import pk.wieik.scootify.db.DevSeeder;
 import pk.wieik.scootify.repository.UserRepository;
+import pk.wieik.scootify.service.TaskGenerator;
 
 @WebListener
 public class AppListener implements ServletContextListener {
@@ -30,6 +31,8 @@ public class AppListener implements ServletContextListener {
             if (DevSeeder.runIfEnabled()) {
                 event.getServletContext().log("Wczytano dane deweloperskie (SCOOTIFY_SEED)");
             }
+
+            new TaskGenerator().generate(); // automatic service tasks for the data as it is at start-up
         } catch (Exception e) {
             throw new IllegalStateException("Nie można zainicjalizować bazy SQLite", e);
         }

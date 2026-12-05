@@ -60,6 +60,7 @@ public class RideService {
     private final ZoneRepository zones;
     private final Clock clock;
     private final RandomGenerator random;
+    private final TaskGenerator tasks = new TaskGenerator();
 
     public RideService() {
         this(new RideRepository(), new RideSettlementRepository(), new RentalRepository(), new ScooterRepository(),
@@ -215,10 +216,9 @@ public class RideService {
             rentals.addScooterHistory(c, scooter.id(), "w_uzyciu", status, userId, "Zakończenie przejazdu #" + rideId,
                     nowText);
         }
-        if (battery < LOW_BATTERY) {
-            settlement.openBatteryTask(c, scooter.id(), battery < 10 ? "wysoki" : "sredni",
-                    "Niski poziom baterii (" + battery + "%) po przejeździe #" + rideId, nowText);
-        }
+        tasks.openBatteryTaskIfLow(c, scooter.id(), battery,
+                "Niski poziom baterii (" + battery + "%) po przejeździe #" + rideId, nowText);
+        tasks.generate(c, nowText);
         return new Settled(b, saldoPo, outOfZone);
     }
 

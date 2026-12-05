@@ -63,6 +63,7 @@ public class ReportService {
 
     private final ReportRepository repository;
     private final UploadStore uploads;
+    private final TaskGenerator tasks = new TaskGenerator();
 
     public ReportService() {
         this(new ReportRepository(), new UploadStore());
@@ -107,6 +108,7 @@ public class ReportService {
         boolean niezdatna = Boolean.TRUE.equals(req.niezdatna());
         ReportRow row = repository.create(new NewReport(scooter.id(), user.id(), kategoria, opis, niezdatna,
                 priority(kategoria, niezdatna)));
+        tasks.generate();
         return toReport(row);
     }
 
