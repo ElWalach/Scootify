@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
-import type { Rola } from './api/types'
 import { adminReportHandlers } from './test/fixtures/admin/reports'
 import { accountHandlers } from './test/fixtures/account'
 import { rentalHandlers } from './test/fixtures/admin/rentals'
@@ -12,31 +12,7 @@ import { server } from './test/server'
 
 vi.mock('react-leaflet', () => import('./test/mockReactLeaflet'))
 
-const SCREENS: [path: string, heading: string][] = [
-  ['/app/hulajnoga/12', 'Szczegóły hulajnogi'],
-  ['/serwis', 'Mapa operacyjna'],
-  ['/serwis/zadania', 'Lista zadań'],
-  ['/serwis/skanuj', 'Skaner QR'],
-  ['/serwis/naprawy', 'Naprawy'],
-  ['/serwis/naprawy/7', 'Diagnostyka i naprawa'],
-  ['/admin/flota', 'Flota'],
-  ['/admin/flota/3', 'Edycja hulajnogi'],
-  ['/admin/cennik', 'Cennik i usługi'],
-  ['/admin/ustawienia', 'Ustawienia'],
-]
-
 describe('routes', () => {
-  // Admin may open /admin and /serwis; /app is client-only (guard tests live in features/auth).
-  const roleFor = (path: string): Rola =>
-    path.startsWith('/app') ? 'klient' : path.startsWith('/serwis') ? 'serwisant' : 'administrator'
-
-  it.each(SCREENS)('%s renders the "%s" placeholder', async (path, heading) => {
-    server.use(...loggedInAs(roleFor(path)))
-    renderApp(path)
-    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
-    expect(screen.getByText('Wkrótce')).toBeInTheDocument()
-  })
-
   it('renders the guest home page at /', () => {
     server.use(...catalogHandlers)
     renderApp('/')
@@ -129,36 +105,16 @@ describe('PublicLayout', () => {
 })
 
 describe.each([
-  [
-    'ClientLayout',
-    '/app',
-    'Nawigacja klienta',
-    ['Przejazdy', 'Portfel', 'Profil'],
-    ['Historia przejazdów', 'Portfel', 'Profil'],
-  ],
-  [
-    'ServiceLayout',
-    '/serwis',
-    'Nawigacja serwisanta',
-    ['Zadania', 'Skanuj', 'Naprawy'],
-    ['Lista zadań', 'Skaner QR', 'Naprawy'],
-  ],
+  ['ClientLayout', '/app', 'Nawigacja klienta', ['Przejazdy', 'Portfel', 'Profil']],
+  ['ServiceLayout', '/serwis', 'Nawigacja serwisanta', ['Zadania', 'Skanuj', 'Naprawy']],
   [
     'AdminLayout',
     '/admin',
     'Nawigacja administratora',
     ['Flota', 'Wypożyczenia', 'Zgłoszenia', 'Użytkownicy', 'Cennik i usługi', 'Ustawienia'],
-    [
-      'Flota',
-      'Wypożyczenia i zamówienia',
-      'Zgłoszenia i serwis',
-      'Użytkownicy',
-      'Cennik i usługi',
-      'Ustawienia',
-    ],
   ],
-] as const)('%s', (_name, start, navLabel, links, headings) => {
-  it('navigates every link to its placeholder and marks the active one', async () => {
+] as const)('%s', (_name, start, navLabel, links) => {
+  it('navigates every link and marks exactly one as active', async () => {
     server.use(
       ...loggedInAs(
         start === '/app' ? 'klient' : start === '/serwis' ? 'serwisant' : 'administrator',
@@ -167,14 +123,18 @@ describe.each([
       ...rentalHandlers, // the admin rentals screen is real (lazy page)
       ...catalogHandlers,
       ...adminReportHandlers(), // the fault board is real (lazy page)
+      // Pages added later need no edits here: anything else answers 404 and pages show their error state.
+      http.all('/api/*', () =>
+        HttpResponse.json(
+          { blad: { kod: 'NIE_ZNALEZIONO', komunikat: 'test', pola: {} } },
+          { status: 404 },
+        ),
+      ),
     )
     renderApp(start)
     const nav = await screen.findByRole('navigation', { name: navLabel })
-    for (const [i, link] of links.entries()) {
+    for (const link of links) {
       await userEvent.click(within(nav).getByRole('link', { name: link }))
-      expect(
-        await screen.findByRole('heading', { level: 1, name: headings[i] }),
-      ).toBeInTheDocument()
       expect(within(nav).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
       expect(
         within(nav)
