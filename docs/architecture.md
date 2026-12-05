@@ -101,6 +101,7 @@ frontend/src/
   no import line is needed. Route list (from the spec): public `/`, `/cennik`, `/mapa`, `/pomoc`, `/logowanie`, `/rejestracja`;
   client `/app/*`; service `/serwis/*`; admin `/admin/*`. Guards redirect by role (`RequireRole`).
 - UI copy is **Polish**, addressing the user with "Ty"; code, comments and commits in English.
+- URLs returned by the API (`/api/...`) must go through `resolveApiUrl` (`api/client.ts`) before rendering.
 - Styling only through Tailwind tokens from `docs/design/tokens.md` – no raw hex in components.
 - Server state lives in TanStack Query; no global store unless a PR justifies it. Polling (map) ≤ every 5 s.
 - Each screen matches its Figma reference in `docs/design/screens/` (PNG and/or layer outline `.md`).

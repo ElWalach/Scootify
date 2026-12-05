@@ -45,6 +45,16 @@ function buildUrl(path: string, query?: ApiFetchOptions['query']): string {
   return `${apiUrl(path)}${qs ? `?${qs}` : ''}`
 }
 
+/**
+ * Use this for every URL the API hands you (photos, exports, …) before rendering it. Backend URLs are root-relative
+ * (`/api/uploads/x.jpg`), which would skip the WAR's `/scootify/` base path, so a `/api/...` value is re-based with
+ * `apiUrl`. Any other value (`null`, an absolute URL) is returned unchanged.
+ */
+export function resolveApiUrl(url: string | null): string | null {
+  if (url === null) return null
+  return url.startsWith('/api/') ? apiUrl(url.slice('/api'.length)) : url
+}
+
 async function toApiError(res: Response): Promise<ApiError> {
   try {
     const { blad } = (await res.json()) as Partial<ApiErrorBody>
