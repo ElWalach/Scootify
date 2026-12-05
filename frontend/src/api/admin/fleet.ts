@@ -185,7 +185,10 @@ export function useUpdateScooter(id: number) {
   return useMutation({
     mutationFn: (body: AdminScooterInput) =>
       apiFetch<AdminScooter>(`/admin/scooters/${id}`, { method: 'PUT', body }),
-    onSuccess: () => invalidateFleet(queryClient),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(fleetKeys.detail(id), updated)
+      return invalidateFleet(queryClient)
+    },
   })
 }
 
@@ -204,6 +207,9 @@ export function useChangeScooterStatus(id: number) {
   return useMutation({
     mutationFn: (body: { status: ScooterStatus; notatka?: string }) =>
       apiFetch<AdminScooter>(`/admin/scooters/${id}/status`, { method: 'PATCH', body }),
-    onSuccess: () => invalidateFleet(queryClient),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(fleetKeys.detail(id), updated)
+      return invalidateFleet(queryClient)
+    },
   })
 }
