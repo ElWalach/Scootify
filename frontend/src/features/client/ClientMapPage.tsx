@@ -7,8 +7,11 @@ import { useActiveRide } from '../../api/rides'
 import type { LatLng, Scooter, ScooterQuery } from '../../api/types'
 import { DEFAULT_CENTER, LocateButton, ScooterMap } from '../../components/map'
 import { Chip, Spinner } from '../../components/ui'
+import { LG_QUERY, MD_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
 import { NearbySheet } from './NearbySheet'
 import { ScooterDetailsSheet } from './ScooterDetailsSheet'
+import type { DetailsPresentation } from './ScooterDetailsSheet'
+import type { Presentation } from './ClientPanel'
 
 const POLL_MS = 5_000
 const RADIUS_M = 3_000
@@ -51,6 +54,11 @@ export default function ClientMapPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [held, setHeld] = useState<Held | null>(null)
   const [location, setLocation] = useUserLocation()
+  // Phones: sheets over a full-screen map. Tablets: the details become a dialog. Desktop: a fixed side panel.
+  const tablet = useMediaQuery(MD_QUERY)
+  const desktop = useMediaQuery(LG_QUERY)
+  const listPresentation: Presentation = desktop ? 'panel' : 'sheet'
+  const detailsPresentation: DetailsPresentation = desktop ? 'panel' : tablet ? 'modal' : 'sheet'
 
   const activeRide = useActiveRide()
   const me = useMe()
@@ -91,76 +99,83 @@ export default function ClientMapPage() {
   const tariff = pricing.data?.find((p) => p.typ === 'minutowy')
 
   return (
-    <div className="relative h-[calc(100dvh-4rem)] min-h-[32rem] overflow-hidden">
+    <div className="relative h-[calc(100dvh-4rem)] min-h-[32rem] overflow-hidden lg:flex">
       <h1 className="sr-only">Mapa</h1>
-      <ScooterMap
-        scooters={mapScooters}
-        center={center}
-        userLocation={location}
-        selectedId={selectedId}
-        onSelect={(s) => setSelectedId(s.id)}
-        fill
-      >
-        {!selected && <LocateButton onLocate={setLocation} className="bottom-72!" />}
-      </ScooterMap>
-
-      {!selected && (
-        <div className="absolute inset-x-5 top-5 z-[1000] flex flex-col gap-3">
-          <div className="rounded-card flex h-[50px] items-center gap-3 bg-white pr-2 pl-4 shadow-md">
-            <Search aria-hidden size={20} className="text-muted shrink-0" />
-            {/* Searches scooters by QR code prefix (`q=`); address search is out of scope. */}
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Dokąd jedziesz?"
-              aria-label="Dokąd jedziesz? – szukaj hulajnogi po kodzie"
-              className="text-body-ui text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent outline-none"
-            />
-            {scooters.isFetching && !scooters.isPending && <Spinner size={16} />}
-            <Link
-              to="/app/profil"
-              aria-label="Twój profil"
-              className="bg-danger-bg text-brand flex size-8 shrink-0 items-center justify-center rounded-full"
-            >
-              <User aria-hidden size={16} />
-            </Link>
-          </div>
-          <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Filtry">
-            <Chip pressed={filter === 'all'} onClick={() => setFilter('all')}>
-              Wszystkie
-            </Chip>
-            <Chip pressed={filter === 'battery'} onClick={() => setFilter('battery')}>
-              <Battery aria-hidden size={16} />
-              Bateria &gt; 50%
-            </Chip>
-            <Chip pressed={filter === 'nearest'} onClick={() => setFilter('nearest')}>
-              Najbliższe
-            </Chip>
-          </div>
-        </div>
-      )}
-
-      {selected ? (
-        <ScooterDetailsSheet
-          key={selected.id}
-          scooter={selected}
-          tariff={tariff}
-          balance={me.data?.saldo}
-          reservedUntil={held?.scooter.id === selected.id ? held.until : null}
-          onReserved={(scooter, until) => setHeld({ scooter, until })}
-          onReleased={() => setHeld(null)}
-          onClose={() => setSelectedId(null)}
-        />
-      ) : (
-        <NearbySheet
-          scooters={items}
-          loading={scooters.isPending}
-          failed={scooters.isError && !scooters.data}
-          onRetry={() => void scooters.refetch()}
+      <div className="absolute inset-0 lg:relative lg:inset-auto lg:order-2 lg:min-w-0 lg:flex-1">
+        <ScooterMap
+          scooters={mapScooters}
+          center={center}
+          userLocation={location}
+          selectedId={selectedId}
           onSelect={(s) => setSelectedId(s.id)}
-        />
-      )}
+          fill
+        >
+          {!selected && <LocateButton onLocate={setLocation} className="bottom-72! lg:bottom-6!" />}
+        </ScooterMap>
+      </div>
+
+      {/* Phones: `contents`, so the overlays below stay positioned over the map. Desktop: the side panel. */}
+      <div className="lg:border-line contents lg:order-1 lg:flex lg:w-[380px] lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:bg-white">
+        {!selected && (
+          <div className="absolute inset-x-5 top-5 z-[1000] flex flex-col gap-3 lg:static lg:z-auto lg:p-5 lg:pb-0">
+            <div className="rounded-card flex h-[50px] items-center gap-3 bg-white pr-2 pl-4 shadow-md">
+              <Search aria-hidden size={20} className="text-muted shrink-0" />
+              {/* Searches scooters by QR code prefix (`q=`); address search is out of scope. */}
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Dokąd jedziesz?"
+                aria-label="Dokąd jedziesz? – szukaj hulajnogi po kodzie"
+                className="text-body-ui text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent outline-none"
+              />
+              {scooters.isFetching && !scooters.isPending && <Spinner size={16} />}
+              <Link
+                to="/app/profil"
+                aria-label="Twój profil"
+                className="bg-danger-bg text-brand flex size-8 shrink-0 items-center justify-center rounded-full"
+              >
+                <User aria-hidden size={16} />
+              </Link>
+            </div>
+            <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Filtry">
+              <Chip pressed={filter === 'all'} onClick={() => setFilter('all')}>
+                Wszystkie
+              </Chip>
+              <Chip pressed={filter === 'battery'} onClick={() => setFilter('battery')}>
+                <Battery aria-hidden size={16} />
+                Bateria &gt; 50%
+              </Chip>
+              <Chip pressed={filter === 'nearest'} onClick={() => setFilter('nearest')}>
+                Najbliższe
+              </Chip>
+            </div>
+          </div>
+        )}
+
+        {selected ? (
+          <ScooterDetailsSheet
+            key={selected.id}
+            scooter={selected}
+            tariff={tariff}
+            balance={me.data?.saldo}
+            reservedUntil={held?.scooter.id === selected.id ? held.until : null}
+            presentation={detailsPresentation}
+            onReserved={(scooter, until) => setHeld({ scooter, until })}
+            onReleased={() => setHeld(null)}
+            onClose={() => setSelectedId(null)}
+          />
+        ) : (
+          <NearbySheet
+            presentation={listPresentation}
+            scooters={items}
+            loading={scooters.isPending}
+            failed={scooters.isError && !scooters.data}
+            onRetry={() => void scooters.refetch()}
+            onSelect={(s) => setSelectedId(s.id)}
+          />
+        )}
+      </div>
     </div>
   )
 }

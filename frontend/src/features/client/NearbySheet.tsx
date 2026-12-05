@@ -1,11 +1,15 @@
 import { Bike } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Scooter } from '../../api/types'
-import { Badge, BottomSheet, Button, ErrorState } from '../../components/ui'
+import { Badge, Button, ErrorState } from '../../components/ui'
 import { formatPercent } from '../../lib/format'
+import { ClientPanel } from './ClientPanel'
+import type { Presentation } from './ClientPanel'
 import { formatDistance, scooterCount } from './mapFormat'
 
 type NearbySheetProps = {
+  /** `sheet` on phones and tablets, `panel` in the desktop side panel. */
+  presentation: Presentation
   scooters: Scooter[]
   loading: boolean
   failed: boolean
@@ -13,12 +17,22 @@ type NearbySheetProps = {
   onSelect: (scooter: Scooter) => void
 }
 
-/** Bottom sheet of the client map: count, zone badge, horizontal list of the nearest scooters, scan CTA. */
-export function NearbySheet({ scooters, loading, failed, onRetry, onSelect }: NearbySheetProps) {
+/**
+ * "W pobliżu" of the client map: count, zone badge, list of the nearest scooters (a horizontal strip on phones,
+ * a vertical list in the desktop panel), scan CTA.
+ */
+export function NearbySheet({
+  presentation,
+  scooters,
+  loading,
+  failed,
+  onRetry,
+  onSelect,
+}: NearbySheetProps) {
   const zone = scooters[0]?.strefa
 
   return (
-    <BottomSheet label="W pobliżu" className="z-[1000]">
+    <ClientPanel label="W pobliżu" presentation={presentation} className="z-[1000]">
       {failed ? (
         <ErrorState
           title="Nie udało się pobrać hulajnóg"
@@ -39,13 +53,13 @@ export function NearbySheet({ scooters, loading, failed, onRetry, onSelect }: Ne
               się automatycznie.
             </p>
           ) : (
-            <ul className="-mx-5 mb-4 flex gap-3 overflow-x-auto px-5 pb-1">
+            <ul className="-mx-5 mb-4 flex gap-3 overflow-x-auto px-5 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
               {scooters.map((s) => (
                 <li key={s.id} className="shrink-0">
                   <button
                     type="button"
                     onClick={() => onSelect(s)}
-                    className="border-line rounded-card hover:bg-surface flex h-[91px] w-[110px] flex-col items-start justify-between border bg-white p-3 text-left"
+                    className="border-line rounded-card hover:bg-surface flex h-[91px] w-[110px] flex-col items-start justify-between border bg-white p-3 text-left lg:h-auto lg:w-full lg:flex-row lg:items-center lg:justify-start lg:gap-3"
                   >
                     <Bike aria-hidden size={22} className="text-brand" />
                     <span className="text-ui text-ink">{s.kodQr}</span>
@@ -63,6 +77,6 @@ export function NearbySheet({ scooters, loading, failed, onRetry, onSelect }: Ne
       <Button as={Link} to="/app/odblokuj" fullWidth>
         Skanuj QR i jedź
       </Button>
-    </BottomSheet>
+    </ClientPanel>
   )
 }

@@ -35,6 +35,12 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // Client area on a phone (bottom tabs, bottom sheets); the `chromium` project covers the desktop layout (#123).
+      name: 'client-phone',
+      testMatch: /client\.spec\.ts$/,
+      use: { ...devices['Pixel 7'] },
+    },
   ],
   webServer: [
     {
