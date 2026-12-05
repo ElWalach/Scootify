@@ -1,7 +1,6 @@
-import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useServiceSummary, useServiceTasks } from '../../api/service/tasks'
-import type { ServiceTask, ServiceTasksQuery } from '../../api/service/tasks'
+import type { ServiceTask, ServiceTasksQuery, ServiceTaskStatus } from '../../api/service/tasks'
 import {
   Badge,
   Button,
@@ -12,7 +11,7 @@ import {
   Spinner,
   Tabs,
 } from '../../components/ui'
-import type { Priority } from '../../components/ui'
+import type { BadgeTone } from '../../components/ui'
 import {
   formatDistance,
   isOpenTask,
@@ -21,6 +20,8 @@ import {
   TASK_TYPE_ICON,
 } from './tasks/display'
 import { useServiceLocation, useStartServiceTask } from './tasks/hooks'
+import { PRIORITY_ICON_TONE, TaskRow } from './tasks/TaskRow'
+import { useIsDesktop } from './useIsDesktop'
 
 type StatusTab = 'otwarte' | 'w_toku' | 'wykonane'
 
@@ -37,18 +38,19 @@ const TYPE_CHIPS: { label: string; typ?: ServiceTasksQuery['typ'] }[] = [
   { label: 'Relokacja', typ: 'relokacja' },
 ]
 
-/** Icon circle tint per priority, as in the task list design. */
-const PRIORITY_ICON_TONE: Record<Priority, string> = {
-  pilne: 'bg-danger-bg text-brand',
-  wysoki: 'bg-warning-bg text-warning-fg',
-  sredni: 'bg-surface text-ink',
-  niski: 'bg-surface text-muted',
+/** Status column of the desktop table. */
+const STATUS_BADGE: Record<ServiceTaskStatus, { label: string; tone: BadgeTone }> = {
+  otwarte: { label: 'Otwarte', tone: 'neutral' },
+  w_toku: { label: 'W toku', tone: 'info' },
+  wykonane: { label: 'Wykonane', tone: 'success' },
+  anulowane: { label: 'Anulowane', tone: 'neutral' },
 }
 
 /** Serwis-02 · Lista zadań: today's progress, tabs by status, type chips and the list sorted by priority and distance. */
 export default function TasksPage() {
   const [status, setStatus] = useState<StatusTab>('otwarte')
   const [typ, setTyp] = useState<ServiceTasksQuery['typ']>(undefined)
+  const isDesktop = useIsDesktop()
   const location = useServiceLocation()
   const summary = useServiceSummary()
   const tasks = useServiceTasks({
@@ -63,13 +65,13 @@ export default function TasksPage() {
   const rows = tasks.data?.elementy ?? []
 
   return (
-    <div className="bg-surface flex min-h-[calc(100dvh-4rem)] flex-col gap-5 px-5 pt-8 pb-8">
+    <div className="bg-surface flex min-h-[calc(100dvh-4rem)] flex-col gap-5 px-5 pt-8 pb-8 lg:mx-auto lg:min-h-dvh lg:max-w-6xl lg:px-8 lg:pt-8">
       <h1 className="text-h2 text-brand">Zadania na dziś</h1>
 
       {summary.data && (
         <section
           aria-label="Postęp zmiany"
-          className="bg-ink rounded-card flex flex-col gap-3 px-5 py-4 text-white"
+          className="bg-ink rounded-card flex flex-col gap-3 px-5 py-4 text-white lg:max-w-md"
         >
           <div className="flex items-center justify-between gap-3">
             <span className="text-body-ui text-line">Postęp zmiany</span>
@@ -92,7 +94,7 @@ export default function TasksPage() {
         <div
           role="group"
           aria-label="Typ zadania"
-          className="-mx-5 flex gap-2 overflow-x-auto px-5"
+          className="-mx-5 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
         >
           {TYPE_CHIPS.map((chip) => (
             <Chip
@@ -137,16 +139,20 @@ export default function TasksPage() {
       {rows.length > 0 && (
         <>
           <h2 className="sr-only">Zadania</h2>
-          <ul aria-label="Lista zadań" className="flex flex-col gap-3">
-            {rows.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                starting={startingId === task.id}
-                onStart={() => startTask(task)}
-              />
-            ))}
-          </ul>
+          {isDesktop ? (
+            <TaskTable rows={rows} startingId={startingId} onStart={(task) => startTask(task)} />
+          ) : (
+            <ul aria-label="Lista zadań" className="flex flex-col gap-3">
+              {rows.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  starting={startingId === task.id}
+                  onStart={() => startTask(task)}
+                />
+              ))}
+            </ul>
+          )}
         </>
       )}
     </div>
@@ -170,53 +176,88 @@ function ProgressBar({ done, total }: { done: number; total: number }) {
   )
 }
 
-function TaskRow({
-  task,
-  starting,
+/** Desktop list: one row per task with typ, pojazd, priorytet, odległość, status and the action. */
+function TaskTable({
+  rows,
+  startingId,
   onStart,
 }: {
-  task: ServiceTask
-  starting: boolean
-  onStart: () => void
+  rows: ServiceTask[]
+  startingId: number | null
+  onStart: (task: ServiceTask) => void
 }) {
-  const Icon = TASK_TYPE_ICON[task.typ]
-  const title = taskTitle(task)
-  const meta = taskSubtitle(task)
-  const distance = formatDistance(task.odleglosc)
-  const open = isOpenTask(task)
-
+  const head = 'text-label text-muted px-4 py-3 text-left font-semibold'
   return (
-    <li className="rounded-card border-line flex items-center gap-4 border bg-white p-4">
-      <span
-        aria-hidden
-        className={`flex size-10 shrink-0 items-center justify-center rounded-full ${PRIORITY_ICON_TONE[task.priorytet]}`}
-      >
-        <Icon size={20} />
-      </span>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <PriorityBadge priority={task.priorytet} />
-          {task.status === 'w_toku' && <Badge tone="info">W toku</Badge>}
-          {task.status === 'wykonane' && <Badge tone="success">Wykonane</Badge>}
-          {distance && <span className="text-label text-muted">{distance}</span>}
-        </div>
-        <h3 className="text-ui text-ink truncate">{title}</h3>
-        {meta && <p className="text-body-ui text-muted truncate">{meta}</p>}
-      </div>
-
-      {open && (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={`Rozpocznij: ${title}`}
-          loading={starting}
-          onClick={onStart}
-          className="shrink-0 px-2"
-        >
-          {!starting && <ChevronRight aria-hidden size={20} className="text-muted" />}
-        </Button>
-      )}
-    </li>
+    <div className="rounded-card border-line overflow-hidden border bg-white">
+      <table aria-label="Lista zadań" className="text-body-ui w-full border-collapse">
+        <thead className="bg-surface">
+          <tr>
+            <th scope="col" className={head}>
+              Typ
+            </th>
+            <th scope="col" className={head}>
+              Pojazd
+            </th>
+            <th scope="col" className={head}>
+              Priorytet
+            </th>
+            <th scope="col" className={head}>
+              Odległość
+            </th>
+            <th scope="col" className={head}>
+              Status
+            </th>
+            <th scope="col" className={`${head} text-right`}>
+              <span className="sr-only">Akcja</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((task) => {
+            const Icon = TASK_TYPE_ICON[task.typ]
+            const title = taskTitle(task)
+            const badge = STATUS_BADGE[task.status]
+            return (
+              <tr key={task.id} className="border-line border-t">
+                <td className="px-4 py-3">
+                  <span className="flex items-center gap-3">
+                    <span
+                      aria-hidden
+                      className={`flex size-9 shrink-0 items-center justify-center rounded-full ${PRIORITY_ICON_TONE[task.priorytet]}`}
+                    >
+                      <Icon size={18} />
+                    </span>
+                    <span className="text-ui text-ink">{title}</span>
+                  </span>
+                </td>
+                <td className="text-ink px-4 py-3">{taskSubtitle(task) ?? '—'}</td>
+                <td className="px-4 py-3">
+                  <PriorityBadge priority={task.priorytet} />
+                </td>
+                <td className="text-muted px-4 py-3 whitespace-nowrap">
+                  {formatDistance(task.odleglosc) ?? '—'}
+                </td>
+                <td className="px-4 py-3">
+                  <Badge tone={badge.tone}>{badge.label}</Badge>
+                </td>
+                <td className="px-4 py-3 text-right">
+                  {isOpenTask(task) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Rozpocznij: ${title}`}
+                      loading={startingId === task.id}
+                      onClick={() => onStart(task)}
+                    >
+                      Rozpocznij
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }

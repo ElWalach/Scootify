@@ -260,7 +260,7 @@ function Sheet({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section
       aria-label={label}
-      className="rounded-t-map text-ink -mx-5 flex flex-col gap-5 bg-white px-5 pt-3 pb-6 shadow-xl"
+      className="rounded-t-map text-ink lg:rounded-card -mx-5 flex flex-col gap-5 bg-white px-5 pt-3 pb-6 shadow-xl lg:mx-0 lg:shadow-md"
     >
       <div aria-hidden className="bg-line mx-auto h-1 w-10 rounded-full" />
       {children}

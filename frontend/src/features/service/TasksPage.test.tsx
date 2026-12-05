@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubViewport } from '../../test/viewport'
 import { apiError } from '../../test/fixtures/auth'
 import { pageOf } from '../../test/fixtures/catalog'
 import {
@@ -198,5 +199,37 @@ describe('TasksPage – start', () => {
       'Zadanie jest przypisane do innego serwisanta.',
     )
     expect(router.state.location.pathname).toBe('/serwis/zadania')
+  })
+})
+
+describe('TasksPage – desktop table (lg)', () => {
+  beforeEach(() => stubViewport(true))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lists the open tasks as table rows with the columns of the desktop design', async () => {
+    renderWithProviders(<TasksPage />, { route: '/serwis/zadania' })
+
+    const table = await screen.findByRole('table', { name: 'Lista zadań' })
+    for (const column of ['Typ', 'Pojazd', 'Priorytet', 'Odległość', 'Status', 'Akcja']) {
+      expect(within(table).getByRole('columnheader', { name: column })).toBeInTheDocument()
+    }
+    const open = serviceTasksFixture.filter((task) => task.status === 'otwarte')
+    const body = within(table).getAllByRole('row').slice(1)
+    expect(body).toHaveLength(open.length)
+    expect(within(body[0]).getByText('Uszkodzony hamulec')).toBeInTheDocument()
+  })
+
+  it('keeps the card list off the desktop screen', async () => {
+    renderWithProviders(<TasksPage />, { route: '/serwis/zadania' })
+
+    await screen.findByRole('table', { name: 'Lista zadań' })
+    expect(screen.queryByRole('list', { name: 'Lista zadań' })).toBeNull()
+  })
+
+  it('has no axe violations', async () => {
+    renderWithProviders(<TasksPage />, { route: '/serwis/zadania' })
+
+    await screen.findByRole('table', { name: 'Lista zadań' })
+    await expectNoAxeViolations()
   })
 })
