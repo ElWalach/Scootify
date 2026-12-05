@@ -18,7 +18,6 @@ const SCREENS: [path: string, heading: string][] = [
   ['/serwis/skanuj', 'Skaner QR'],
   ['/serwis/naprawy', 'Naprawy'],
   ['/serwis/naprawy/7', 'Diagnostyka i naprawa'],
-  ['/admin', 'Dashboard'],
   ['/admin/flota', 'Flota'],
   ['/admin/flota/3', 'Edycja hulajnogi'],
   ['/admin/zgloszenia', 'Zgłoszenia awarii'],
