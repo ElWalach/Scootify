@@ -76,6 +76,33 @@ describe('ScooterMap', () => {
       expect.stringContaining('openstreetmap.org'),
     )
   })
+
+  it('fill mode: wrapper is absolute inset-0 and not relative or min-h-64', () => {
+    render(<ScooterMap scooters={[]} fill />)
+    const wrapper = screen.getByTestId('map').parentElement
+    expect(wrapper).toHaveClass('absolute', 'inset-0')
+    expect(wrapper).not.toHaveClass('relative')
+    expect(wrapper).not.toHaveClass('min-h-64')
+  })
+
+  it('default mode: wrapper is relative min-h-64 and not absolute', () => {
+    render(<ScooterMap scooters={[]} />)
+    const wrapper = screen.getByTestId('map').parentElement
+    expect(wrapper).toHaveClass('relative', 'min-h-64')
+    expect(wrapper).not.toHaveClass('absolute')
+  })
+
+  it('map container fills the wrapper with absolute inset-0', () => {
+    render(<ScooterMap scooters={[]} />)
+    expect(screen.getByTestId('map')).toHaveClass('absolute', 'inset-0')
+    expect(screen.getByTestId('map')).not.toHaveClass('size-full')
+  })
+
+  it('passes className to the wrapper alongside the fill classes', () => {
+    render(<ScooterMap scooters={[]} fill className="rounded-card" />)
+    const wrapper = screen.getByTestId('map').parentElement
+    expect(wrapper).toHaveClass('rounded-card', 'absolute', 'inset-0')
+  })
 })
 
 describe('LocateButton', () => {

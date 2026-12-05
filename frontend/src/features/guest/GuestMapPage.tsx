@@ -88,7 +88,7 @@ export function GuestMapPage() {
           selectedId={selected?.id ?? null}
           onSelect={(s) => setSelectedId(s.id)}
           hideDetails
-          className="absolute inset-0 min-h-0"
+          fill
         />
         {scooters.isPending && (
           <div className="absolute top-4 left-4 z-[1000] rounded-full bg-white p-2 shadow-md">

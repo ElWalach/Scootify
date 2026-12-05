@@ -31,6 +31,16 @@ export type ScooterMapProps = {
   showLegend?: boolean
   /** Guests: pins are labelled generically ("Hulajnoga dostępna") instead of with code and battery. */
   hideDetails?: boolean
+  /**
+   * Fill mode: the map is `absolute inset-0` and covers its nearest positioned ancestor, so the parent must be
+   * `relative` and have a definite size. Without it the map is `relative min-h-64 w-full` and takes its height from
+   * `className` (e.g. `h-72`). Never combine with position or min-height utilities in `className`.
+   */
+  fill?: boolean
+  /**
+   * Extra styling for the wrapper (size, margins, colours). Do not pass position (`relative`, `absolute`, `inset-*`)
+   * or min-height (`min-h-*`) utilities here: they conflict with the defaults chosen by `fill`.
+   */
   className?: string
   /** Extra layers/controls rendered inside the map (e.g. `LocateButton`). */
   children?: ReactNode
@@ -97,18 +107,25 @@ export function ScooterMap({
   userLocation,
   showLegend = false,
   hideDetails = false,
+  fill = false,
   className,
   children,
 }: ScooterMapProps) {
   const zoneTypes = useMemo(() => [...new Set(zones.map((z) => z.typ))] as ZoneType[], [zones])
 
   return (
-    <div className={clsx('bg-map relative isolate min-h-64 w-full overflow-hidden', className)}>
+    <div
+      className={clsx(
+        'bg-map isolate overflow-hidden',
+        fill ? 'absolute inset-0' : 'relative min-h-64 w-full',
+        className,
+      )}
+    >
       <MapContainer
         center={center}
         zoom={DEFAULT_ZOOM}
         zoomControl={false}
-        className="bg-map size-full"
+        className="bg-map absolute inset-0"
         aria-label="Mapa hulajnóg"
       >
         <TileLayer attribution={ATTRIBUTION} url={import.meta.env.VITE_TILE_URL || OSM_TILE_URL} />
