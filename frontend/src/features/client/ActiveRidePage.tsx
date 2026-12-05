@@ -149,7 +149,7 @@ function RideView({ ride, answeredAt, refreshFailed, message, onMessage, onEnded
         scooters={[ride.hulajnoga]}
         center={{ lat: ride.hulajnoga.szerokosc, lng: ride.hulajnoga.dlugosc }}
         showLegend={false}
-        className="absolute inset-0 min-h-0"
+        fill
       />
 
       <section

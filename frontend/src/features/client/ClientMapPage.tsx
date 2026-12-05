@@ -99,7 +99,7 @@ export default function ClientMapPage() {
         userLocation={location}
         selectedId={selectedId}
         onSelect={(s) => setSelectedId(s.id)}
-        className="absolute inset-0 min-h-0"
+        fill
       >
         {!selected && <LocateButton onLocate={setLocation} className="bottom-72!" />}
       </ScooterMap>
