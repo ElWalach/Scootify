@@ -3,6 +3,7 @@ import { Bike, LayoutDashboard, Receipt, Settings, TriangleAlert, Users, Tag } f
 import type { LucideIcon } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Logo } from '../components/ui'
+import { AccountMenu } from './AccountMenu'
 
 const ITEMS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -37,18 +38,7 @@ export function AdminLayout() {
             </NavLink>
           ))}
         </nav>
-        <div className="bg-brand-2 flex items-center gap-3 rounded-xl p-3">
-          <span
-            aria-hidden
-            className="bg-accent text-brand text-ui flex size-10 items-center justify-center rounded-full"
-          >
-            A
-          </span>
-          <div>
-            <p className="text-body-ui font-semibold">Administrator</p>
-            <p className="text-label text-white/70">Panel zarządzania</p>
-          </div>
-        </div>
+        <AccountMenu variant="sidebar" settingsTo="/admin/ustawienia" />
       </aside>
       <main className="min-w-0 flex-1 p-4 lg:p-8">
         <Outlet />
