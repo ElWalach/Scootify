@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Rola } from './api/types'
 import { accountHandlers } from './test/fixtures/account'
+import { rentalHandlers } from './test/fixtures/admin/rentals'
 import { loggedInAs } from './test/fixtures/auth'
 import { catalogHandlers } from './test/fixtures/catalog'
 import { renderApp } from './test/render'
@@ -20,7 +21,6 @@ const SCREENS: [path: string, heading: string][] = [
   ['/admin', 'Dashboard'],
   ['/admin/flota', 'Flota'],
   ['/admin/flota/3', 'Edycja hulajnogi'],
-  ['/admin/wypozyczenia', 'Wypożyczenia'],
   ['/admin/zgloszenia', 'Zgłoszenia awarii'],
   ['/admin/uzytkownicy', 'Użytkownicy'],
   ['/admin/cennik', 'Cennik i usługi'],
@@ -150,7 +150,14 @@ describe.each([
     '/admin',
     'Nawigacja administratora',
     ['Flota', 'Wypożyczenia', 'Zgłoszenia', 'Użytkownicy', 'Cennik i usługi', 'Ustawienia'],
-    ['Flota', 'Wypożyczenia', 'Zgłoszenia awarii', 'Użytkownicy', 'Cennik i usługi', 'Ustawienia'],
+    [
+      'Flota',
+      'Wypożyczenia i zamówienia',
+      'Zgłoszenia awarii',
+      'Użytkownicy',
+      'Cennik i usługi',
+      'Ustawienia',
+    ],
   ],
 ] as const)('%s', (_name, start, navLabel, links, headings) => {
   it('navigates every link to its placeholder and marks the active one', async () => {
@@ -159,6 +166,7 @@ describe.each([
         start === '/app' ? 'klient' : start === '/serwis' ? 'serwisant' : 'administrator',
       ),
       ...accountHandlers, // the wallet screen is real (lazy page)
+      ...rentalHandlers, // the admin rentals screen is real (lazy page)
       ...catalogHandlers,
     )
     renderApp(start)
