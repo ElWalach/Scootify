@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Rola } from './api/types'
+import { adminReportHandlers } from './test/fixtures/admin/reports'
 import { accountHandlers } from './test/fixtures/account'
 import { rentalHandlers } from './test/fixtures/admin/rentals'
 import { loggedInAs } from './test/fixtures/auth'
@@ -20,7 +21,6 @@ const SCREENS: [path: string, heading: string][] = [
   ['/serwis/naprawy/7', 'Diagnostyka i naprawa'],
   ['/admin/flota', 'Flota'],
   ['/admin/flota/3', 'Edycja hulajnogi'],
-  ['/admin/zgloszenia', 'Zgłoszenia awarii'],
   ['/admin/cennik', 'Cennik i usługi'],
   ['/admin/ustawienia', 'Ustawienia'],
 ]
@@ -151,7 +151,7 @@ describe.each([
     [
       'Flota',
       'Wypożyczenia i zamówienia',
-      'Zgłoszenia awarii',
+      'Zgłoszenia i serwis',
       'Użytkownicy',
       'Cennik i usługi',
       'Ustawienia',
@@ -166,6 +166,7 @@ describe.each([
       ...accountHandlers, // the wallet screen is real (lazy page)
       ...rentalHandlers, // the admin rentals screen is real (lazy page)
       ...catalogHandlers,
+      ...adminReportHandlers(), // the fault board is real (lazy page)
     )
     renderApp(start)
     const nav = await screen.findByRole('navigation', { name: navLabel })
