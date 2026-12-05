@@ -100,7 +100,10 @@ class ReportsIT {
         assertTrue(body.get("zdjecie").isJsonNull());
         assertTrue(body.get("utworzono").getAsString().matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d"));
         assertEquals("dostepna", scooterStatus(1), "a plain report doesn't touch the scooter");
-        assertEquals(0, count("SELECT COUNT(*) FROM zadania_serwisowe WHERE zgloszenie_id = " + body.get("id").getAsInt()));
+        // #41: the automatic rules run after a report is created, so even a plain report gets its naprawa task
+        // (same priority, unassigned) – it does not change the scooter.
+        assertEquals(1, count("SELECT COUNT(*) FROM zadania_serwisowe WHERE zgloszenie_id = " + body.get("id").getAsInt()
+                + " AND typ = 'naprawa' AND status = 'otwarte' AND priorytet = 'sredni' AND przypisany_id IS NULL"));
     }
 
     @Test
