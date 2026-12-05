@@ -171,14 +171,19 @@ export function ScooterDetailsSheet({
         {reservedUntil !== null ? (
           <div className="flex flex-1 flex-col gap-2">
             <ReservationCountdown until={reservedUntil} onExpire={onReleased} />
-            <Button variant="outline" loading={cancel.isPending} onClick={onCancel}>
+            <Button
+              variant="outline"
+              className="lg:whitespace-nowrap"
+              loading={cancel.isPending}
+              onClick={onCancel}
+            >
               Anuluj rezerwację
             </Button>
           </div>
         ) : (
           <Button
             variant="outline"
-            className="flex-1"
+            className="flex-1 lg:whitespace-nowrap"
             loading={reserve.isPending}
             disabled={scooter.status !== 'dostepna'}
             onClick={onReserve}
@@ -186,7 +191,12 @@ export function ScooterDetailsSheet({
             Zarezerwuj 10 min
           </Button>
         )}
-        <Button as={Link} to="/app/zglos-usterke" variant="ghost" className="flex-1">
+        <Button
+          as={Link}
+          to="/app/zglos-usterke"
+          variant="ghost"
+          className="flex-1 lg:whitespace-nowrap"
+        >
           Zgłoś usterkę
         </Button>
       </div>

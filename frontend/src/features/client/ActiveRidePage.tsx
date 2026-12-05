@@ -202,12 +202,17 @@ function RideView({ ride, answeredAt, refreshFailed, message, onMessage, onEnded
           )}
 
           <div className="mt-5 flex gap-3">
-            <Button variant="outline" className="flex-1" loading={toggling} onClick={onToggle}>
+            <Button
+              variant="outline"
+              className="flex-1 lg:whitespace-nowrap"
+              loading={toggling}
+              onClick={onToggle}
+            >
               {paused ? 'Wznów' : 'Pauza'}
             </Button>
             <Button
               variant="dark"
-              className="flex-1"
+              className="flex-1 lg:whitespace-nowrap"
               disabled={end.isPending}
               onClick={() => setEndOpen(true)}
             >

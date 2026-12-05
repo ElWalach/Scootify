@@ -138,15 +138,31 @@ export default function ClientMapPage() {
                 <User aria-hidden size={16} />
               </Link>
             </div>
-            <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Filtry">
-              <Chip pressed={filter === 'all'} onClick={() => setFilter('all')}>
+            <div
+              className="flex gap-2 overflow-x-auto lg:flex-wrap lg:overflow-visible"
+              role="group"
+              aria-label="Filtry"
+            >
+              <Chip
+                pressed={filter === 'all'}
+                onClick={() => setFilter('all')}
+                className="lg:whitespace-nowrap"
+              >
                 Wszystkie
               </Chip>
-              <Chip pressed={filter === 'battery'} onClick={() => setFilter('battery')}>
+              <Chip
+                pressed={filter === 'battery'}
+                onClick={() => setFilter('battery')}
+                className="lg:whitespace-nowrap"
+              >
                 <Battery aria-hidden size={16} />
                 Bateria &gt; 50%
               </Chip>
-              <Chip pressed={filter === 'nearest'} onClick={() => setFilter('nearest')}>
+              <Chip
+                pressed={filter === 'nearest'}
+                onClick={() => setFilter('nearest')}
+                className="lg:whitespace-nowrap"
+              >
                 Najbliższe
               </Chip>
             </div>
