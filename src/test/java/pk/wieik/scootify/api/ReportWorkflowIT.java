@@ -431,11 +431,12 @@ class ReportWorkflowIT {
     private static HttpClient loggedIn(String login) throws Exception {
         HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager())
                 .followRedirects(HttpClient.Redirect.NEVER).build();
-        var res = client.send(HttpRequest.newBuilder(server.uri("/logowanie"))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString("login=" + login + "&haslo=" + PASSWORD)).build(),
-                HttpResponse.BodyHandlers.ofString());
-        assertEquals(302, res.statusCode(), "login failed for " + login);
+        var res = client.send(HttpRequest.newBuilder(server.uri("/api/auth/login"))
+                .header("Content-Type", "application/json")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"login\":\"" + login + "\",\"haslo\":\"" + PASSWORD + "\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, res.statusCode(), "login failed for " + login);
         return client;
     }
 

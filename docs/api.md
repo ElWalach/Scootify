@@ -79,8 +79,8 @@ curl http://localhost:8080/scootify/api/health
 ## Auth – `/api/auth/*`
 
 Cookie-session endpoints. Every `POST` needs `X-Requested-With: XMLHttpRequest` and `Content-Type: application/json`.
-The session attributes (`userId`, `login`, `uprawnienia`) are the same as in the stage-1 `/logowanie` servlet, so a
-session created here also works there. The password (hash) is never returned.
+The session attributes (`userId`, `login`, `uprawnienia`) are the stage-1 ones (see `docs/stage1.md`). The password
+(hash) is never returned.
 
 **`User`** object:
 

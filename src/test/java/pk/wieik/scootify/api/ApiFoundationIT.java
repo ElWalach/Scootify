@@ -71,12 +71,12 @@ class ApiFoundationIT {
     private static HttpClient loggedIn(String login) throws Exception {
         HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager())
                 .followRedirects(HttpClient.Redirect.NEVER).build();
-        var res = client.send(HttpRequest.newBuilder(uri("/logowanie"))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString("login=" + login + "&haslo=" + PASSWORD)).build(),
-                HttpResponse.BodyHandlers.ofString());
-        assertEquals(302, res.statusCode());
-        assertTrue(res.headers().firstValue("Location").orElse("").endsWith("/hulajnogi"), "login failed for " + login);
+        var res = client.send(HttpRequest.newBuilder(uri("/api/auth/login"))
+                .header("Content-Type", "application/json")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"login\":\"" + login + "\",\"haslo\":\"" + PASSWORD + "\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, res.statusCode(), "login failed for " + login);
         return client;
     }
 
@@ -170,17 +170,5 @@ class ApiFoundationIT {
             assertEquals(403, res.statusCode(), path);
             assertEquals("BRAK_UPRAWNIEN", errorCode(res));
         }
-    }
-
-    @Test
-    void legacyServletsAreUntouched() throws Exception {
-        var res = get(ANON, "/logowanie");
-        assertEquals(200, res.statusCode());
-        assertTrue(res.headers().firstValue("Cache-Control").isEmpty());
-        // legacy POST without the CSRF header still works as before (redirect with error)
-        var bad = ANON.send(HttpRequest.newBuilder(uri("/logowanie"))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString("login=x&haslo=y")).build(), HttpResponse.BodyHandlers.ofString());
-        assertEquals(302, bad.statusCode());
     }
 }

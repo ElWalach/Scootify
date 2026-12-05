@@ -37,9 +37,10 @@ class DevSeedIT {
     }
 
     private HttpResponse<String> login(String user) throws Exception {
-        var req = HttpRequest.newBuilder(server.uri("/logowanie"))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString("login=" + user + "&haslo=Scootify2026!&password=Scootify2026!"))
+        var req = HttpRequest.newBuilder(server.uri("/api/auth/login"))
+                .header("Content-Type", "application/json")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"login\":\"" + user + "\",\"haslo\":\"Scootify2026!\"}"))
                 .build();
         return server.client().send(req, HttpResponse.BodyHandlers.ofString());
     }
@@ -56,11 +57,10 @@ class DevSeedIT {
     @Test
     void seededAccountsCanLogIn() throws Exception {
         for (String user : new String[] {"admin", "serwis", "JanKowalski", "AnnaNowak"}) {
-            var res = login(user);
-            assertEquals(302, res.statusCode(), user);
-            assertTrue(!res.headers().firstValue("Location").orElse("").contains("blad"), user);
+            assertEquals(200, login(user).statusCode(), user);
         }
         var blocked = login("zablokowany");
-        assertTrue(blocked.headers().firstValue("Location").orElse("").contains("blad"));
+        assertEquals(403, blocked.statusCode());
+        assertTrue(blocked.body().contains("KONTO_ZABLOKOWANE"));
     }
 }
