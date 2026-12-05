@@ -36,10 +36,11 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
-      // Field-operator area at a desktop viewport (the sidebar layout starts at lg, issue #124).
-      name: 'service-1280',
+      // Field-operator area at phone width: `chromium` (Desktop Chrome) runs the desktop sidebar layout, so this
+      // project keeps the phone path of service.spec.ts under test (issue #124).
+      name: 'service-phone',
       testMatch: /service\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+      use: { ...devices['Pixel 7'] },
     },
   ],
   webServer: [
