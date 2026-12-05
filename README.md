@@ -41,16 +41,34 @@ The goal of this project is to develop a comprehensive system for efficiently ma
 - **Scooter Collection** – collect
 
 
-## Running locally without IntelliJ
+## Running
 
-Needs only a JDK 17+. Starts the backend on embedded Tomcat 11 at <http://localhost:8080/scootify/logowanie>:
+### Full build – one WAR with the SPA (Tomcat / IntelliJ)
+
+`./mvnw package` builds `target/scootify.war`. Maven also builds the React app in `frontend/` (the plugin downloads
+Node 24 and runs `npm ci` + `npm run build` with `VITE_BASE=/scootify/`) and copies the result into the WAR root.
+Needs JDK 17+ and internet access on the first run.
+
+Deploy the WAR to Tomcat 11 with context path `/scootify` (IntelliJ: a Tomcat Server run configuration with this
+artifact). Then:
+
+- app: <http://localhost:8080/scootify/> (deep links such as `/scootify/app/portfel` work after a refresh)
+- API: <http://localhost:8080/scootify/api/health>
+
+Backend only, without Node: `./mvnw package -Pskip-frontend` (or `-DskipFrontend=true`) – the WAR then has no SPA.
+
+### Backend with DevServer + Vite (hot reload for the UI)
 
 ```bash
-./mvnw -q test-compile exec:java -Dexec.mainClass=pk.wieik.scootify.DevServer -Dexec.classpathScope=test
+# terminal 1 – API on embedded Tomcat 11 at http://localhost:8080/scootify/api
+./mvnw -q -Pskip-frontend test-compile exec:java -Dexec.mainClass=pk.wieik.scootify.DevServer -Dexec.classpathScope=test
+
+# terminal 2 – UI at http://localhost:5173 (proxies /api to :8080/scootify)
+cd frontend && npm ci && npm run dev
 ```
 
 The SQLite file is taken from `-Dscootify.db.path=...`, then env `SCOOTIFY_DB_PATH`, then `~/data/scootify/scootify.db`.
-Run all tests with `./mvnw -B verify`.
+Run all tests with `./mvnw -B verify -Pskip-frontend` (the frontend tests: `cd frontend && npm test -- --run`).
 
 ## Simulation
 
