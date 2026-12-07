@@ -1,0 +1,96 @@
+# Servlety Javy, etap 3 (/api/hulajnogi). Uruchom backend (DevServer albo Tomcat z WAR).
+# Każde ### to osobne żądanie; klient HTTP IntelliJ trzyma JSESSIONID między żądaniami tego pliku.
+@baseUrl = http://localhost:8080/scootify
+
+### Lista hulajnóg (publiczna)
+GET {{baseUrl}}/api/hulajnogi
+Accept: application/json
+
+### Hulajnoga o id 1 (publiczna)
+GET {{baseUrl}}/api/hulajnogi/1
+Accept: application/json
+
+### Logowanie formularzem /logowanie (ustawia JSESSIONID)
+# Hasło „Scootify2026!” to hasło kont z DevSeedera (tylko tryb dev, dane testowe – nie produkcyjne).
+POST {{baseUrl}}/logowanie
+Content-Type: application/x-www-form-urlencoded
+
+login=admin&haslo=Scootify2026!
+
+### Dodanie hulajnogi (201, zapamiętuje id)
+POST {{baseUrl}}/api/hulajnogi
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "kodQr": "HTTP-{{$random.integer(1000, 9999)}}",
+  "modelId": 1,
+  "strefaId": 1,
+  "bateria": 90,
+  "szerokosc": 52.1,
+  "dlugosc": 21.0
+}
+
+> {%
+    client.test("Utworzono hulajnogę (201)", function () {
+        client.assert(response.status === 201, "Oczekiwano 201, a jest " + response.status);
+    });
+    client.global.set("id", response.body.id);
+%}
+
+### Aktualizacja hulajnogi z poprzedniego żądania (200)
+PUT {{baseUrl}}/api/hulajnogi/{{id}}
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "kodQr": "HTTP-{{$random.integer(1000, 9999)}}",
+  "modelId": 1,
+  "strefaId": 1,
+  "bateria": 55,
+  "szerokosc": 52.2,
+  "dlugosc": 21.1
+}
+
+### Nieistniejąca hulajnoga (404)
+GET {{baseUrl}}/api/hulajnogi/999999
+Accept: application/json
+
+### Zły Content-Type (415)
+POST {{baseUrl}}/api/hulajnogi
+Content-Type: text/plain
+X-Requested-With: XMLHttpRequest
+
+{"kodQr": "HTTP-TXT", "modelId": 1, "strefaId": 1, "bateria": 90, "szerokosc": 52.1, "dlugosc": 21.0}
+
+### Niepoprawne dane: bateria poza zakresem i zły kod QR (400)
+POST {{baseUrl}}/api/hulajnogi
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "kodQr": "zły kod/",
+  "modelId": 1,
+  "strefaId": 1,
+  "bateria": 150,
+  "szerokosc": 52.1,
+  "dlugosc": 21.0
+}
+
+### Wylogowanie (sesja kończy się)
+POST {{baseUrl}}/api/auth/logout
+X-Requested-With: XMLHttpRequest
+
+### Dodanie po wylogowaniu (401)
+POST {{baseUrl}}/api/hulajnogi
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "kodQr": "HTTP-PO-WYLOGOWANIU",
+  "modelId": 1,
+  "strefaId": 1,
+  "bateria": 90,
+  "szerokosc": 52.1,
+  "dlugosc": 21.0
+}

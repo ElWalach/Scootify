@@ -90,6 +90,7 @@ Contract for every `/api/*` endpoint. Conventions below are binding for all endp
   - [`GET /api/service/relocations/{taskId}`](#get-apiservicerelocationstaskid)
   - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/pickup`](#post-apiservicerelocationstaskidvehiclesscooteridpickup)
   - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/deliver`](#post-apiservicerelocationstaskidvehiclesscooteriddeliver)
+- [Hulajnogi – `/api/hulajnogi`](#hulajnogi-rest-z-instrukcji-etapu-3--apihulajnogi)
 
 ## Conventions
 
@@ -1574,4 +1575,78 @@ curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' \
 
 ```json
 { "blad": { "kod": "POZA_STREFA", "komunikat": "Hulajnoga jest poza strefą docelową „Centrum” (1112 m od jej środka).", "pola": {} } }
+```
+
+## Hulajnogi (REST z instrukcji etapu 3) – `/api/hulajnogi`
+
+Odpowiednik przykładu `BooksApiServlet` z instrukcji etapu 3 (zasób „ksiazki” → „hulajnogi”). Serwer Node.js w
+`node-api/` wystawia ten sam kontrakt. Servlet `ScooterRestServlet` czyta i zapisuje przez `ScooterApiRepository`
+(bez warstwy serwisowej). Błędy mają standardową kopertę i kody z [Konwencji](#conventions), w tym `415` i `413`.
+
+| Metoda i ścieżka | Dostęp | Sukces | Błędy |
+|---|---|---|---|
+| `GET /api/hulajnogi` | publiczny | `200` – tablica `Hulajnoga` (po `id`) | – |
+| `GET /api/hulajnogi/{id}` | publiczny | `200` – `Hulajnoga` | `400` id nie jest dodatnią liczbą całkowitą · `404` „Nie znaleziono hulajnogi.” |
+| `POST /api/hulajnogi` | serwisant lub administrator | `201` + nagłówek `Location` + `Hulajnoga` | `401` brak sesji · `403` klient · `400` ID w adresie / walidacja / nieznany `modelId` lub `strefaId` · `415` · `413` |
+| `PUT /api/hulajnogi/{id}` | serwisant lub administrator | `200` + `Hulajnoga` | `400` brak ID w adresie / walidacja · `401` · `403` · `404` nieznana hulajnoga · `415` · `413` |
+
+Uwagi: `POST` i `PUT` wymagają nagłówka `X-Requested-With: XMLHttpRequest` (bez niego `403`, `ApiSecurityFilter`),
+a zablokowani użytkownicy dostają `403`. Sesja jest sprawdzana przed odczytem treści. Pole `status` nie jest zapisywane
+przez API: nowa hulajnoga dostaje status z bazy (`dostepna`), a `PUT` go nie zmienia.
+
+**Treść `POST` i `PUT`** – obiekt JSON z dokładnie sześcioma polami. Inny klucz lub brakujący klucz → `400`,
+nazwa pola w `pola`.
+
+| Pole | Typ i reguły |
+|---|---|
+| `kodQr` | tekst, po obcięciu spacji 1–32 znaków, `[A-Za-z0-9_-]+`, unikalny (jak w `/api/admin/scooters`) |
+| `modelId`, `strefaId` | dodatnia liczba całkowita, musi istnieć w `modele` / `strefy` |
+| `bateria` | liczba całkowita 0–100 |
+| `szerokosc` | liczba −90..90 |
+| `dlugosc` | liczba −180..180 |
+
+Naruszenie klucza obcego lub unikalności kodu QR → `400 WALIDACJA` „Sprawdź modelId, strefaId i unikalność kodQr.”.
+Inne błędy bazy → `500 BLAD_SERWERA`.
+
+**`Hulajnoga`** (odpowiedź):
+
+```json
+{ "id": 1, "kodQr": "HUL-001", "modelId": 1, "strefaId": 1, "bateria": 80, "status": "dostepna",
+  "szerokosc": 52.2297, "dlugosc": 21.0122, "model": "Xiaomi Mi 4", "strefa": "Centrum" }
+```
+
+`model` to `producent || ' ' || nazwa`, `strefa` to nazwa strefy.
+
+### `GET /api/hulajnogi` · `GET /api/hulajnogi/{id}`
+
+```bash
+curl http://localhost:8080/scootify/api/hulajnogi
+curl http://localhost:8080/scootify/api/hulajnogi/1
+```
+
+### `POST /api/hulajnogi`
+
+```bash
+curl -i -c jar -b jar -X POST http://localhost:8080/scootify/api/hulajnogi \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"kodQr":"HUL-002","modelId":1,"strefaId":1,"bateria":90,"szerokosc":52.1,"dlugosc":21.0}'
+```
+
+```text
+HTTP/1.1 201
+Location: http://localhost:8080/scootify/api/hulajnogi/2
+```
+
+### `PUT /api/hulajnogi/{id}`
+
+```bash
+curl -i -c jar -b jar -X PUT http://localhost:8080/scootify/api/hulajnogi/2 \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"kodQr":"HUL-002","modelId":1,"strefaId":1,"bateria":55,"szerokosc":52.1,"dlugosc":21.0}'
+```
+
+Przykład błędu walidacji:
+
+```json
+{ "blad": { "kod": "WALIDACJA", "komunikat": "Popraw zaznaczone pola.", "pola": { "bateria": "Wartość musi być liczbą całkowitą od 0 do 100." } } }
 ```
