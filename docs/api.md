@@ -13,6 +13,7 @@ Contract for every `/api/*` endpoint. Conventions below are binding for all endp
   - [`POST /api/auth/login`](#post-apiauthlogin)
   - [`POST /api/auth/logout`](#post-apiauthlogout)
   - [`GET /api/auth/me`](#get-apiauthme)
+  - [`POST /logowanie` – form login](#post-logowanie--form-login-not-json)
 - [Scooter catalog – `/api/scooters`](#scooter-catalog--apiscooters)
   - [`GET /api/scooters`](#get-apiscooters)
   - [`GET /api/scooters/{id}`](#get-apiscootersid)
@@ -234,6 +235,23 @@ carries a second `Set-Cookie: JSESSIONID=…; Expires=<+14 days>` so the cookie 
 curl -i -c jar -b jar -X POST http://localhost:8080/scootify/api/auth/login -H 'X-Requested-With: XMLHttpRequest' \
   -H 'Content-Type: application/json' -d '{"login":"jan@example.com","haslo":"correct-horse-battery"}'
 curl -b jar http://localhost:8080/scootify/api/auth/me
+```
+
+### `POST /logowanie` – form login (not JSON)
+
+Classic HTML-form login, same checks as `POST /api/auth/login` (validation, throttling, blocked accounts). Body:
+`application/x-www-form-urlencoded` with `login` and `haslo`. No `X-Requested-With` header is needed.
+
+- Success: `303 See Other`, `Location: /scootify/app`, and a new `JSESSIONID` cookie (same session as the JSON login).
+- Failure (bad credentials, blocked, throttled, missing fields): `303`, `Location: /scootify/logowanie?blad=1`.
+- `415` (plain text) – `Content-Type` is not form-urlencoded (e.g. JSON).
+- `403` (plain text) – an `Origin` header that is not this server's origin (or, without `Origin`, a `Referer` from
+  another site). Requests with neither header are allowed.
+- `500 BLAD_SERWERA` – database error.
+- `GET /logowanie` forwards to the React login page.
+
+```bash
+curl -i -c jar -b jar -X POST http://localhost:8080/scootify/logowanie   -H 'Content-Type: application/x-www-form-urlencoded' --data 'login=jan@example.com&haslo=correct-horse-battery'
 ```
 
 ## Scooter catalog – `/api/scooters`

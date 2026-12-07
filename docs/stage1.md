@@ -23,7 +23,7 @@ All output was HTML-escaped. Roles were shown as `klient`, `serwisant` or `admin
 
 | Former behaviour | Now |
 |---|---|
-| Login / registration / logout | `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout` (`docs/api.md`) |
+| Login / registration / logout | `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout` (`docs/api.md`); the form login `POST /logowanie` (`application/x-www-form-urlencoded`, redirects to `/app` or `/logowanie?blad=1`) exists again, see `docs/api.md` |
 | Fleet table | `GET /api/scooters` (public catalogue) and `GET /api/admin/scooters` (staff) |
 | Pages | React routes `/logowanie`, `/rejestracja`, `/app/*`, `/admin/*`, `/serwis/*` |
 | Serving HTML | `SpaFallbackFilter` forwards browser requests for SPA routes to `index.html` |
