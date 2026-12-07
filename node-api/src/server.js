@@ -14,6 +14,11 @@ function sendError(res, status, kod, komunikat, pola = {}) {
   res.status(status).json({ blad: { kod, komunikat, pola } });
 }
 
+// Ten sam komunikat i pola co w aplikacji Java – jedna definicja, żeby nie rozjechały się ścieżki GET i PUT.
+function sendBadId(res) {
+  sendError(res, 400, 'WALIDACJA', 'Nieprawidłowe ID hulajnogi.', { id: 'ID musi być dodatnią liczbą całkowitą.' });
+}
+
 // Id z adresu URL: tylko dodatnie liczby bez zer wiodących.
 function positiveId(raw) {
   if (!/^[1-9][0-9]*$/.test(raw)) return null;
@@ -153,7 +158,7 @@ function createApp() {
 
   app.get('/api/hulajnogi/:id', (req, res) => {
     const id = positiveId(req.params.id);
-    if (id === null) return sendError(res, 400, 'WALIDACJA', 'Nieprawidłowy identyfikator hulajnogi.');
+    if (id === null) return sendBadId(res);
     const scooter = scooters.findById(id);
     if (!scooter) return sendError(res, 404, 'NIE_ZNALEZIONO', 'Nie znaleziono hulajnogi.');
     res.json(scooter);
@@ -166,7 +171,7 @@ function createApp() {
 
   app.put('/api/hulajnogi/:id', requireWrite, requireJson, validInput, (req, res) => {
     const id = positiveId(req.params.id);
-    if (id === null) return sendError(res, 400, 'WALIDACJA', 'Nieprawidłowy identyfikator hulajnogi.');
+    if (id === null) return sendBadId(res);
     if (!scooters.updateScooter(id, req.body)) {
       return sendError(res, 404, 'NIE_ZNALEZIONO', 'Nie znaleziono hulajnogi.');
     }

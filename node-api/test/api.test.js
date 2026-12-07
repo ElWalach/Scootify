@@ -102,7 +102,11 @@ describe('API hulajnóg', () => {
 
   test('GET złe id – 400', async () => {
     assert.equal((await send('GET', '/api/hulajnogi/0')).status, 400);
-    assert.equal((await send('GET', '/api/hulajnogi/abc')).status, 400);
+    const res = await send('GET', '/api/hulajnogi/abc');
+    assert.equal(res.status, 400);
+    const { blad } = await res.json();
+    assert.equal(blad.komunikat, 'Nieprawidłowe ID hulajnogi.');
+    assert.deepEqual(blad.pola, { id: 'ID musi być dodatnią liczbą całkowitą.' });
   });
 
   test('POST bez sesji – 401', async () => {
