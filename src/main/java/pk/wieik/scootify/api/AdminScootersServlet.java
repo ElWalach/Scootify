@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import pk.wieik.scootify.repository.ScooterQuery;
 import pk.wieik.scootify.service.AdminScooterService;
+import pk.wieik.scootify.service.AdminScooterService.AdminScooter;
 import pk.wieik.scootify.service.AdminScooterService.ScooterInput;
 import pk.wieik.scootify.service.AdminScooterService.StatusInput;
 
@@ -47,7 +48,8 @@ public class AdminScootersServlet extends ApiServlet {
     protected void handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         CurrentUser admin = requireAdmin(req);
         if (!pathSegments(req).isEmpty()) throw ApiException.metodaNiedozwolona();
-        Json.write(resp, 201, service.create(Json.read(req, ScooterInput.class), admin.id()));
+        AdminScooter created = service.create(Json.read(req, ScooterInput.class), admin.id());
+        Json.created(req, resp, created.id(), created);
     }
 
     @Override

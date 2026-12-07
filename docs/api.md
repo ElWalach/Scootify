@@ -678,7 +678,7 @@ Body (JSON): `{ "hulajnogaId"?: 1, "kodQr"?: "SC-001", "kategoria": "hamulec", "
 - **Side-effects of `niezdatna: true`** (one transaction): the scooter becomes `w_serwisie` (its reservation, if any,
   is cleared) and a `historia_statusow` row is written – unless it is `w_uzyciu` (the ride is not interrupted) or
   already `w_serwisie`; in every case a service task `naprawa` (`otwarte`, same priority) is created for the report.
-- `201` – `Report`.
+- `201` – `Report`, with `Location: …/api/reports/{id}`.
 - `400 WALIDACJA` – bad JSON/type, unknown `kategoria`, missing/too long `opis`, no scooter identifier, mismatching
   `hulajnogaId`/`kodQr` (`pola` names the field).
 - `404 NIE_ZNALEZIONO` – unknown scooter id / QR code.
@@ -897,7 +897,7 @@ Request:
 | `szerokosc`, `dlugosc` | required, −90..90 / −180..180 |
 | `status` | optional, default `dostepna`; only `dostepna`, `do_naladowania`, `w_serwisie` (`w_uzyciu` and `zarezerwowana` need a user/ride) |
 
-- `201` – the created scooter; a `historia_statusow` row (`null → status`, note "Dodanie hulajnogi") is written.
+- `201` – the created scooter, with `Location: …/api/admin/scooters/{id}`; a `historia_statusow` row (`null → status`, note "Dodanie hulajnogi") is written.
 - `400 WALIDACJA` – `pola` names every invalid field (unknown `modelId`/`strefaId` included).
 - `409 KONFLIKT` – code or serial already used (code compared case-insensitively); `pola` has `kodQr` and/or
   `numerSeryjny`.
@@ -1092,7 +1092,7 @@ Body: `{ "imieNazwisko", "email", "telefon", "haslo", "rola" }`. Same rules as r
 valid e-mail (≤ 120), phone 9–15 digits (optional `+`), password 12–128 characters. The account is created like a
 registered one: `login` is the e-mail in lower case, so it can log in with its e-mail. Balance 0.
 
-- `201` – the created `AdminUser` (with `liczbaPrzejazdow: 0`, `ostatniPrzejazd: null`).
+- `201` – the created `AdminUser`, with `Location: …/api/admin/users/{id}` (with `liczbaPrzejazdow: 0`, `ostatniPrzejazd: null`).
 - `400 WALIDACJA` – invalid fields (`pola`); a field of the wrong JSON type is also reported in `pola`.
 - `409 KONFLIKT` – e-mail already used (`pola.email`).
 

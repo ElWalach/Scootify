@@ -258,6 +258,8 @@ class AdminFleetIT {
         assertEquals(201, res.statusCode(), res.body());
         JsonObject created = json(res);
         assertEquals(body.get("kodQr"), created.get("kodQr").getAsString());
+        String location = res.headers().firstValue("Location").orElseThrow();
+        assertTrue(location.endsWith("/scootify/api/admin/scooters/" + created.get("id").getAsInt()), location);
         assertEquals("dostepna", created.get("status").getAsString());
         assertEquals(0, created.get("otwarteZgloszenia").getAsInt());
         assertTrue(created.get("ostatniPrzejazd").isJsonNull());

@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 import pk.wieik.scootify.service.ReportService;
+import pk.wieik.scootify.service.ReportService.Report;
 import pk.wieik.scootify.service.UploadStore;
 
 import java.io.IOException;
@@ -45,7 +46,8 @@ public class ReportsServlet extends ApiServlet {
         CurrentUser user = Sessions.requireUser(req);
         List<String> segments = pathSegments(req);
         if (segments.isEmpty()) {
-            Json.write(resp, 201, reports.create(user, Json.read(req, ReportService.CreateRequest.class)));
+            Report created = reports.create(user, Json.read(req, ReportService.CreateRequest.class));
+            Json.created(req, resp, created.id(), created);
         } else if (segments.size() == 2 && segments.get(1).equals("photo")) {
             int id = pathInt(segments, 0);
             Part part = photoPart(req);
