@@ -3,31 +3,54 @@ package pk.wieik.scootify.web;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import pk.wieik.scootify.repository.UserRepository;
 import pk.wieik.scootify.testing.TestDatabase;
 import pk.wieik.scootify.testing.TestServer;
 
 import java.net.CookieManager;
-import java.net.HttpCookie;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** {@code POST /logowanie}: the classic form login next to the JSON API. */
+/** {@code POST /logowanie}: the classic form login next to the JSON API; {@code GET} is left to the SPA filter. */
 class LoginFormIT {
     private static final String PASSWORD = "correct-horse-battery";
     private static final String FORM = "application/x-www-form-urlencoded";
+    private static final String MARKER = "SPA-LOGIN-PAGE";
+    @TempDir
+    static Path webapp;
     private static TestDatabase db;
     private static TestServer server;
 
     @BeforeAll
     static void start() throws Exception {
+        Files.writeString(webapp.resolve("index.html"), "<!doctype html><title>" + MARKER + "</title>");
         db = TestDatabase.create(); // before the server, so AppListener sees the temp DB
         new UserRepository().createUser("klient", PASSWORD, 0);
-        server = TestServer.start();
+        server = TestServer.start(webapp);
+    }
+
+    @Test
+    void browserGetServesReactLoginPage() throws Exception {
+        var res = newClient().send(HttpRequest.newBuilder(server.uri("/logowanie"))
+                .header("Accept", "text/html").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, res.statusCode(), res.body());
+        assertTrue(res.body().contains(MARKER), res.body());
+    }
+
+    @Test
+    void nonHtmlGetIsNotA500() throws Exception {
+        var res = newClient().send(HttpRequest.newBuilder(server.uri("/logowanie"))
+                .header("Accept", "application/json").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertNotEquals(500, res.statusCode(), res.body());
+        assertEquals(405, res.statusCode());
     }
 
     @AfterAll

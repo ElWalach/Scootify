@@ -1,6 +1,5 @@
 package pk.wieik.scootify.web;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,16 +18,12 @@ import java.util.Locale;
 
 /**
  * {@code POST /logowanie}: classic form login (not JSON). Success starts a session and redirects to {@code /app};
- * failure redirects back to {@code /logowanie?blad=1}. {@code GET} hands over to the React login page.
+ * failure redirects back to {@code /logowanie?blad=1}. Browser GETs are served by {@code SpaFallbackFilter}
+ * (React login page); other GETs get the default 405.
  */
 @WebServlet("/logowanie")
 public class LoginFormServlet extends HttpServlet {
     private final AuthService auth = new AuthService();
-
-    @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        req.getRequestDispatcher(SpaFallbackFilter.INDEX).forward(req, resp);
-    }
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
