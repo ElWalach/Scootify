@@ -2,24 +2,33 @@ const { getDatabase } = require('./database');
 const { hashPassword } = require('./passwords');
 
 function findUser(login) {
-  return getDatabase().prepare('SELECT * FROM uzytkownicy WHERE login = ?').get(login) ?? null;
+  return getDatabase()
+    .prepare('SELECT id, login, haslo, uprawnienia, zablokowany FROM uzytkownicy WHERE login = ?')
+    .get(login) ?? null;
 }
 
-// Konto startowe administratora – tylko gdy w bazie nie ma jeszcze żadnego użytkownika.
-function createInitialAdmin() {
+// Stan konta czytany z bazy przy każdym żądaniu z sesją (blokada, zmiana uprawnień).
+function findAccountById(id) {
+  return getDatabase()
+    .prepare('SELECT uprawnienia, zablokowany FROM uzytkownicy WHERE id = ?')
+    .get(id) ?? null;
+}
+
+async function createInitialAdmin() {
+  const login = process.env.LAB_ADMIN_LOGIN?.trim();
+  const password = process.env.LAB_ADMIN_PASSWORD;
+  if (!login && !password) return;
+  if (!login || !password) {
+    throw new Error('Podaj jednocześnie LAB_ADMIN_LOGIN i LAB_ADMIN_PASSWORD');
+  }
+
   const db = getDatabase();
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM uzytkownicy').get();
-  if (n > 0) return;
+  if (n > 0) return; // Wspólna baza ma już konta; nic nie nadpisujemy.
 
-  const login = process.env.LAB_ADMIN_LOGIN;
-  const password = process.env.LAB_ADMIN_PASSWORD;
-  if (!login || !password) {
-    console.warn('Brak użytkowników w bazie – ustaw LAB_ADMIN_LOGIN i LAB_ADMIN_PASSWORD, aby utworzyć administratora.');
-    return;
-  }
   db.prepare('INSERT INTO uzytkownicy (login, haslo, uprawnienia) VALUES (?, ?, 2)')
-    .run(login, hashPassword(password));
-  console.log(`Utworzono konto administratora: ${login}`);
+    .run(login, await hashPassword(password));
+  console.log(`Utworzono pierwszego administratora: ${login}`);
 }
 
-module.exports = { findUser, createInitialAdmin };
+module.exports = { findUser, findAccountById, createInitialAdmin };

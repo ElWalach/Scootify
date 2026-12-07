@@ -2,7 +2,7 @@ const express = require('express');
 const session = require('express-session');
 const { initializeDatabase, getDatabasePath } = require('./database');
 const scooters = require('./scooters');
-const { findUser, createInitialAdmin } = require('./users');
+const { findUser, findAccountById, createInitialAdmin } = require('./users');
 const { verifyPassword } = require('./passwords');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -26,13 +26,24 @@ function isPositiveInt(value) {
 }
 
 function requireWrite(req, res, next) {
-  const user = req.session?.user;
-  if (!user) {
+  const sessionUser = req.session?.user;
+  if (!sessionUser) {
     return sendError(res, 401, 'NIEZALOGOWANY', 'Zaloguj się, aby kontynuować.');
   }
-  if (user.uprawnienia < 1) {
+  // Konto sprawdzamy w bazie, nie w sesji – blokada i zmiana uprawnień działają od razu.
+  const account = findAccountById(sessionUser.id);
+  if (!account) {
+    return req.session.destroy(() => {
+      sendError(res, 401, 'NIEZALOGOWANY', 'Zaloguj się, aby kontynuować.');
+    });
+  }
+  if (account.zablokowany === 1) {
+    return sendError(res, 403, 'KONTO_ZABLOKOWANE', 'Konto jest zablokowane.');
+  }
+  if (account.uprawnienia < 1) {
     return sendError(res, 403, 'BRAK_UPRAWNIEN', 'Operacja wymaga uprawnień serwisanta lub administratora.');
   }
+  sessionUser.uprawnienia = account.uprawnienia;
   next();
 }
 
@@ -98,26 +109,34 @@ function createApp() {
     res.json({ aplikacja: 'Node.js + Express.js', sciezka: '/api/hulajnogi' });
   });
 
-  app.post('/logowanie', (req, res, next) => {
-    const login = req.body?.login;
-    const haslo = req.body?.haslo;
-    if (!login || !haslo) {
-      return sendError(res, 400, 'WALIDACJA', 'Podaj login i hasło.');
+  app.post('/logowanie', async (req, res, next) => {
+    try {
+      const login = req.body?.login;
+      const password = req.body?.haslo;
+      if (typeof login !== 'string' || typeof password !== 'string') {
+        return sendError(res, 400, 'WALIDACJA', 'Podaj login i hasło');
+      }
+      const user = findUser(login.trim());
+      // Bez await Promise byłby prawdziwy i każde hasło przechodziło.
+      if (!user || !(await verifyPassword(password, user.haslo))) {
+        return sendError(res, 401, 'NIEPRAWIDLOWE_DANE', 'Nieprawidłowy login lub hasło.');
+      }
+      // Sprawdzane dopiero po haśle, żeby nie zdradzać stanu konta osobie bez hasła.
+      if (user.zablokowany === 1) {
+        return sendError(res, 403, 'KONTO_ZABLOKOWANE', 'Konto jest zablokowane.');
+      }
+      // Nowe id sesji po zalogowaniu – ochrona przed session fixation.
+      req.session.regenerate((err) => {
+        if (err) return next(err);
+        req.session.user = { id: user.id, login: user.login, uprawnienia: user.uprawnienia };
+        req.session.save((saveErr) => {
+          if (saveErr) return next(saveErr);
+          res.json({ komunikat: 'Zalogowano', login: user.login, uprawnienia: user.uprawnienia });
+        });
+      });
+    } catch (err) {
+      next(err);
     }
-    const user = findUser(String(login));
-    if (!user || !verifyPassword(String(haslo), user.haslo)) {
-      return sendError(res, 401, 'NIEPRAWIDLOWE_DANE', 'Nieprawidłowy login lub hasło.');
-    }
-    // Sprawdzane dopiero po haśle, żeby nie zdradzać stanu konta osobie bez hasła.
-    if (user.zablokowany === 1) {
-      return sendError(res, 403, 'KONTO_ZABLOKOWANE', 'Konto jest zablokowane.');
-    }
-    // Nowe id sesji po zalogowaniu – ochrona przed session fixation.
-    req.session.regenerate((err) => {
-      if (err) return next(err);
-      req.session.user = { id: user.id, login: user.login, uprawnienia: user.uprawnienia };
-      res.json({ komunikat: 'Zalogowano', login: user.login, uprawnienia: user.uprawnienia });
-    });
   });
 
   app.post('/wyloguj', (req, res, next) => {
@@ -180,19 +199,19 @@ function createApp() {
       return sendError(res, 400, 'WALIDACJA', 'Sprawdź modelId, strefaId i unikalność kodQr.');
     }
     console.error(err);
-    sendError(res, 500, 'BLAD_SERWERA', 'Wystąpił błąd serwera.');
+    sendError(res, 500, 'BLAD_SERWERA', 'Wystąpił nieoczekiwany błąd serwera.');
   });
 
   return app;
 }
 
-function main() {
+async function main() {
   const secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
-    throw new Error('Ustaw zmienną SESSION_SECRET (co najmniej 32 znaki).');
+    throw new Error('W IntelliJ ustaw SESSION_SECRET (minimum 32 znaki)');
   }
   initializeDatabase();
-  createInitialAdmin();
+  await createInitialAdmin();
   createApp().listen(PORT, HOST, () => {
     console.log(`Node.js + Express API: http://${HOST}:${PORT}/api/hulajnogi`);
     console.log(`Baza danych: ${getDatabasePath()}`);
@@ -200,7 +219,10 @@ function main() {
 }
 
 if (require.main === module) {
-  main();
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });
 }
 
 module.exports = { createApp };

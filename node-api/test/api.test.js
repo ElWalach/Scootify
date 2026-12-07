@@ -45,9 +45,11 @@ before(async () => {
     'INSERT INTO hulajnogi (id, kod_qr, model_id, strefa_id, bateria, szerokosc, dlugosc) VALUES (1, ?, 1, 1, 80, 50.06, 19.94)',
   ).run('TEST-001');
   const addUser = db.prepare('INSERT INTO uzytkownicy (login, haslo, uprawnienia, zablokowany) VALUES (?, ?, ?, ?)');
-  addUser.run('klient', hashPassword('haslo-klienta'), 0, 0);
-  addUser.run('serwisant', hashPassword('haslo-serwisanta'), 1, 0);
-  addUser.run('zablokowany', hashPassword('haslo-zablokowanego'), 1, 1);
+  addUser.run('klient', await hashPassword('haslo-klienta'), 0, 0);
+  addUser.run('serwisant', await hashPassword('haslo-serwisanta'), 1, 0);
+  addUser.run('zablokowany', await hashPassword('haslo-zablokowanego'), 1, 1);
+  addUser.run('zmienny', await hashPassword('haslo-zmiennego'), 1, 0);
+  addUser.run('zdegradowany', await hashPassword('haslo-zdegradowanego'), 1, 0);
 
   server = createApp().listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -61,17 +63,17 @@ after(() => {
 });
 
 describe('hasła', () => {
-  test('hashPassword i verifyPassword działają w obie strony', () => {
-    const hash = hashPassword('tajne-haslo');
+  test('hashPassword i verifyPassword działają w obie strony', async () => {
+    const hash = await hashPassword('tajne-haslo');
     assert.match(hash, /^pbkdf2_sha256\$600000\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/);
-    assert.equal(verifyPassword('tajne-haslo', hash), true);
-    assert.equal(verifyPassword('inne-haslo', hash), false);
+    assert.equal(await verifyPassword('tajne-haslo', hash), true);
+    assert.equal(await verifyPassword('inne-haslo', hash), false);
   });
 
-  test('zniekształcony hash daje false, nie wyjątek', () => {
-    assert.equal(verifyPassword('x', 'to-nie-jest-hash'), false);
-    assert.equal(verifyPassword('x', 'pbkdf2_sha256$abc$AAAA$BBBB'), false);
-    assert.equal(verifyPassword('x', null), false);
+  test('zniekształcony hash daje false, nie wyjątek', async () => {
+    assert.equal(await verifyPassword('x', 'to-nie-jest-hash'), false);
+    assert.equal(await verifyPassword('x', 'pbkdf2_sha256$abc$AAAA$BBBB'), false);
+    assert.equal(await verifyPassword('x', null), false);
   });
 });
 
@@ -119,6 +121,29 @@ describe('API hulajnóg', () => {
     const { res } = await login('serwisant', 'zle-haslo');
     assert.equal(res.status, 401);
     assert.equal((await res.json()).blad.kod, 'NIEPRAWIDLOWE_DANE');
+  });
+
+  test('poprawny login, hasło z dopiskiem – 401 (nie przepuszcza każdego hasła)', async () => {
+    const { res, cookie } = await login('serwisant', 'haslo-serwisanta-zle');
+    assert.equal(res.status, 401);
+    assert.equal(cookie, undefined);
+  });
+
+  test('zablokowanie konta po zalogowaniu – POST 403 KONTO_ZABLOKOWANE', async () => {
+    const { cookie } = await login('zmienny', 'haslo-zmiennego');
+    getDatabase().prepare("UPDATE uzytkownicy SET zablokowany = 1 WHERE login = 'zmienny'").run();
+    const res = await send('POST', '/api/hulajnogi', { body: VALID, cookie });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).blad.kod, 'KONTO_ZABLOKOWANE');
+    getDatabase().prepare("UPDATE uzytkownicy SET zablokowany = 0 WHERE login = 'zmienny'").run();
+  });
+
+  test('zmiana uprawnień po zalogowaniu – POST 403 BRAK_UPRAWNIEN', async () => {
+    const { cookie } = await login('zdegradowany', 'haslo-zdegradowanego');
+    getDatabase().prepare("UPDATE uzytkownicy SET uprawnienia = 0 WHERE login = 'zdegradowany'").run();
+    const res = await send('POST', '/api/hulajnogi', { body: VALID, cookie });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).blad.kod, 'BRAK_UPRAWNIEN');
   });
 
   test('logowanie bez pól – 400', async () => {
