@@ -6,6 +6,7 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import pk.wieik.scootify.service.AdminUserService;
+import pk.wieik.scootify.service.AdminUserService.AdminUser;
 import pk.wieik.scootify.service.AdminUserService.CreateRequest;
 import pk.wieik.scootify.service.AdminUserService.Params;
 import pk.wieik.scootify.service.AdminUserService.UpdateRequest;
@@ -44,7 +45,8 @@ public class AdminUsersServlet extends ApiServlet {
         CreateRequest create = new CreateRequest(text(body, "imieNazwisko", errors), text(body, "email", errors),
                 text(body, "telefon", errors), text(body, "haslo", errors), text(body, "rola", errors));
         failOnTypeErrors(errors);
-        Json.write(resp, 201, users.create(admin, create));
+        AdminUser created = users.create(admin, create);
+        Json.created(req, resp, created.id(), created);
     }
 
     @Override

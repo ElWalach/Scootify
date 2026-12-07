@@ -141,9 +141,17 @@ class ApiServletIT {
 
         assertEquals(400, post("{broken", "application/json").statusCode());
         var wrongType = post("{\"nazwa\":\"x\"}", "text/plain");
-        assertEquals(400, wrongType.statusCode());
-        assertEquals("WALIDACJA", blad(wrongType).get("kod").getAsString());
-        assertEquals(400, post("{}", null).statusCode());
+        assertEquals(415, wrongType.statusCode());
+        assertEquals("NIEOBSLUGIWANY_TYP", blad(wrongType).get("kod").getAsString());
+        assertEquals(415, post("{}", null).statusCode());
+    }
+
+    @Test
+    void bodyLargerThanOneMebibyteIs413() throws Exception {
+        String huge = "{\"nazwa\":\"" + "a".repeat(1_048_577) + "\"}";
+        var res = post(huge, "application/json");
+        assertEquals(413, res.statusCode());
+        assertEquals("ZA_DUZE_ZADANIE", blad(res).get("kod").getAsString());
     }
 
     @Test

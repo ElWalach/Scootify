@@ -13,6 +13,7 @@ Contract for every `/api/*` endpoint. Conventions below are binding for all endp
   - [`POST /api/auth/login`](#post-apiauthlogin)
   - [`POST /api/auth/logout`](#post-apiauthlogout)
   - [`GET /api/auth/me`](#get-apiauthme)
+  - [`POST /logowanie` – form login](#post-logowanie--form-login-not-json)
 - [Scooter catalog – `/api/scooters`](#scooter-catalog--apiscooters)
   - [`GET /api/scooters`](#get-apiscooters)
   - [`GET /api/scooters/{id}`](#get-apiscootersid)
@@ -89,6 +90,7 @@ Contract for every `/api/*` endpoint. Conventions below are binding for all endp
   - [`GET /api/service/relocations/{taskId}`](#get-apiservicerelocationstaskid)
   - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/pickup`](#post-apiservicerelocationstaskidvehiclesscooteridpickup)
   - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/deliver`](#post-apiservicerelocationstaskidvehiclesscooteriddeliver)
+- [Hulajnogi – `/api/hulajnogi`](#hulajnogi-rest-z-instrukcji-etapu-3--apihulajnogi)
 
 ## Conventions
 
@@ -96,7 +98,7 @@ Contract for every `/api/*` endpoint. Conventions below are binding for all endp
 In dev the Vite server proxies `/api` to Tomcat.
 
 **Format** – JSON, UTF-8. Request bodies need `Content-Type: application/json` (file uploads: `multipart/form-data`);
-otherwise `400 WALIDACJA`. Field names and query parameters are Polish camelCase (`kodQr`, `strona`, `liczba`).
+otherwise `415 NIEOBSLUGIWANY_TYP`; a body over 1 MiB gets `413 ZA_DUZE_ZADANIE`. Field names and query parameters are Polish camelCase (`kodQr`, `strona`, `liczba`).
 Times are ISO strings `yyyy-MM-dd'T'HH:mm:ss` (local time), money is PLN with 2 decimals. `null` values are
 serialised explicitly. Success statuses: `200` read/update, `201` + body on create, `204` empty success.
 Every `/api/*` response carries `Cache-Control: no-store`.
@@ -134,11 +136,13 @@ those examples send no JSON header.
 
 | Status | `kod`                 | Meaning                                   |
 |--------|-----------------------|-------------------------------------------|
-| 400    | `WALIDACJA`           | malformed JSON, wrong content type, invalid field/parameter |
+| 400    | `WALIDACJA`           | malformed JSON, invalid field/parameter   |
 | 401    | `NIEZALOGOWANY`       | no (valid) session                        |
 | 403    | `BRAK_UPRAWNIEN`      | missing CSRF header, wrong role, blocked account |
 | 404    | `NIE_ZNALEZIONO`      | resource doesn't exist                    |
 | 405    | `METODA_NIEDOZWOLONA` | HTTP method not supported for this URL    |
+| 413    | `ZA_DUZE_ZADANIE`     | request body larger than 1 MiB            |
+| 415    | `NIEOBSLUGIWANY_TYP`  | JSON body without `Content-Type: application/json` |
 | 409    | `KONFLIKT`            | state conflict (e.g. scooter already rented) |
 | 422    | `POZA_STREFA`         | the vehicle is outside its target zone (service relocation) |
 | 429    | `ZA_DUZO_ZAPYTAN`     | rate limit exceeded (e.g. contact form)   |
@@ -232,6 +236,23 @@ carries a second `Set-Cookie: JSESSIONID=…; Expires=<+14 days>` so the cookie 
 curl -i -c jar -b jar -X POST http://localhost:8080/scootify/api/auth/login -H 'X-Requested-With: XMLHttpRequest' \
   -H 'Content-Type: application/json' -d '{"login":"jan@example.com","haslo":"correct-horse-battery"}'
 curl -b jar http://localhost:8080/scootify/api/auth/me
+```
+
+### `POST /logowanie` – form login (not JSON)
+
+Classic HTML-form login, same checks as `POST /api/auth/login` (validation, throttling, blocked accounts). Body:
+`application/x-www-form-urlencoded` with `login` and `haslo`. No `X-Requested-With` header is needed.
+
+- Success: `303 See Other`, `Location: /scootify/app`, and a new `JSESSIONID` cookie (same session as the JSON login).
+- Failure (bad credentials, blocked, throttled, missing fields): `303`, `Location: /scootify/logowanie?blad=1`.
+- `415` (plain text) – `Content-Type` is not form-urlencoded (e.g. JSON).
+- `403` (plain text) – an `Origin` header that is not this server's origin (or, without `Origin`, a `Referer` from
+  another site). Requests with neither header are allowed.
+- `500 BLAD_SERWERA` – database error.
+- `GET /logowanie` forwards to the React login page.
+
+```bash
+curl -i -c jar -b jar -X POST http://localhost:8080/scootify/logowanie   -H 'Content-Type: application/x-www-form-urlencoded' --data 'login=jan@example.com&haslo=correct-horse-battery'
 ```
 
 ## Scooter catalog – `/api/scooters`
@@ -676,7 +697,7 @@ Body (JSON): `{ "hulajnogaId"?: 1, "kodQr"?: "SC-001", "kategoria": "hamulec", "
 - **Side-effects of `niezdatna: true`** (one transaction): the scooter becomes `w_serwisie` (its reservation, if any,
   is cleared) and a `historia_statusow` row is written – unless it is `w_uzyciu` (the ride is not interrupted) or
   already `w_serwisie`; in every case a service task `naprawa` (`otwarte`, same priority) is created for the report.
-- `201` – `Report`.
+- `201` – `Report`, with `Location: …/api/reports/{id}`.
 - `400 WALIDACJA` – bad JSON/type, unknown `kategoria`, missing/too long `opis`, no scooter identifier, mismatching
   `hulajnogaId`/`kodQr` (`pola` names the field).
 - `404 NIE_ZNALEZIONO` – unknown scooter id / QR code.
@@ -895,7 +916,7 @@ Request:
 | `szerokosc`, `dlugosc` | required, −90..90 / −180..180 |
 | `status` | optional, default `dostepna`; only `dostepna`, `do_naladowania`, `w_serwisie` (`w_uzyciu` and `zarezerwowana` need a user/ride) |
 
-- `201` – the created scooter; a `historia_statusow` row (`null → status`, note "Dodanie hulajnogi") is written.
+- `201` – the created scooter, with `Location: …/api/admin/scooters/{id}`; a `historia_statusow` row (`null → status`, note "Dodanie hulajnogi") is written.
 - `400 WALIDACJA` – `pola` names every invalid field (unknown `modelId`/`strefaId` included).
 - `409 KONFLIKT` – code or serial already used (code compared case-insensitively); `pola` has `kodQr` and/or
   `numerSeryjny`.
@@ -1090,7 +1111,7 @@ Body: `{ "imieNazwisko", "email", "telefon", "haslo", "rola" }`. Same rules as r
 valid e-mail (≤ 120), phone 9–15 digits (optional `+`), password 12–128 characters. The account is created like a
 registered one: `login` is the e-mail in lower case, so it can log in with its e-mail. Balance 0.
 
-- `201` – the created `AdminUser` (with `liczbaPrzejazdow: 0`, `ostatniPrzejazd: null`).
+- `201` – the created `AdminUser`, with `Location: …/api/admin/users/{id}` (with `liczbaPrzejazdow: 0`, `ostatniPrzejazd: null`).
 - `400 WALIDACJA` – invalid fields (`pola`); a field of the wrong JSON type is also reported in `pola`.
 - `409 KONFLIKT` – e-mail already used (`pola.email`).
 
@@ -1554,4 +1575,78 @@ curl -c jar -b jar -X POST -H 'X-Requested-With: XMLHttpRequest' \
 
 ```json
 { "blad": { "kod": "POZA_STREFA", "komunikat": "Hulajnoga jest poza strefą docelową „Centrum” (1112 m od jej środka).", "pola": {} } }
+```
+
+## Hulajnogi (REST z instrukcji etapu 3) – `/api/hulajnogi`
+
+Odpowiednik przykładu `BooksApiServlet` z instrukcji etapu 3 (zasób „ksiazki” → „hulajnogi”). Serwer Node.js w
+`node-api/` wystawia ten sam kontrakt. Servlet `ScooterRestServlet` czyta i zapisuje przez `ScooterApiRepository`
+(bez warstwy serwisowej). Błędy mają standardową kopertę i kody z [Konwencji](#conventions), w tym `415` i `413`.
+
+| Metoda i ścieżka | Dostęp | Sukces | Błędy |
+|---|---|---|---|
+| `GET /api/hulajnogi` | publiczny | `200` – tablica `Hulajnoga` (po `id`) | – |
+| `GET /api/hulajnogi/{id}` | publiczny | `200` – `Hulajnoga` | `400` id nie jest dodatnią liczbą całkowitą · `404` „Nie znaleziono hulajnogi.” |
+| `POST /api/hulajnogi` | serwisant lub administrator | `201` + nagłówek `Location` + `Hulajnoga` | `401` brak sesji · `403` klient · `400` ID w adresie / walidacja / nieznany `modelId` lub `strefaId` · `415` · `413` |
+| `PUT /api/hulajnogi/{id}` | serwisant lub administrator | `200` + `Hulajnoga` | `400` brak ID w adresie / walidacja · `401` · `403` · `404` nieznana hulajnoga · `415` · `413` |
+
+Uwagi: `POST` i `PUT` wymagają nagłówka `X-Requested-With: XMLHttpRequest` (bez niego `403`, `ApiSecurityFilter`),
+a zablokowani użytkownicy dostają `403`. Sesja jest sprawdzana przed odczytem treści. Pole `status` nie jest zapisywane
+przez API: nowa hulajnoga dostaje status z bazy (`dostepna`), a `PUT` go nie zmienia.
+
+**Treść `POST` i `PUT`** – obiekt JSON z dokładnie sześcioma polami. Inny klucz lub brakujący klucz → `400`,
+nazwa pola w `pola`.
+
+| Pole | Typ i reguły |
+|---|---|
+| `kodQr` | tekst, po obcięciu spacji 1–32 znaków, `[A-Za-z0-9_-]+`, unikalny (jak w `/api/admin/scooters`) |
+| `modelId`, `strefaId` | dodatnia liczba całkowita, musi istnieć w `modele` / `strefy` |
+| `bateria` | liczba całkowita 0–100 |
+| `szerokosc` | liczba −90..90 |
+| `dlugosc` | liczba −180..180 |
+
+Naruszenie klucza obcego lub unikalności kodu QR → `400 WALIDACJA` „Sprawdź modelId, strefaId i unikalność kodQr.”.
+Inne błędy bazy → `500 BLAD_SERWERA`.
+
+**`Hulajnoga`** (odpowiedź):
+
+```json
+{ "id": 1, "kodQr": "HUL-001", "modelId": 1, "strefaId": 1, "bateria": 80, "status": "dostepna",
+  "szerokosc": 52.2297, "dlugosc": 21.0122, "model": "Xiaomi Mi 4", "strefa": "Centrum" }
+```
+
+`model` to `producent || ' ' || nazwa`, `strefa` to nazwa strefy.
+
+### `GET /api/hulajnogi` · `GET /api/hulajnogi/{id}`
+
+```bash
+curl http://localhost:8080/scootify/api/hulajnogi
+curl http://localhost:8080/scootify/api/hulajnogi/1
+```
+
+### `POST /api/hulajnogi`
+
+```bash
+curl -i -c jar -b jar -X POST http://localhost:8080/scootify/api/hulajnogi \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"kodQr":"HUL-002","modelId":1,"strefaId":1,"bateria":90,"szerokosc":52.1,"dlugosc":21.0}'
+```
+
+```text
+HTTP/1.1 201
+Location: http://localhost:8080/scootify/api/hulajnogi/2
+```
+
+### `PUT /api/hulajnogi/{id}`
+
+```bash
+curl -i -c jar -b jar -X PUT http://localhost:8080/scootify/api/hulajnogi/2 \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"kodQr":"HUL-002","modelId":1,"strefaId":1,"bateria":55,"szerokosc":52.1,"dlugosc":21.0}'
+```
+
+Przykład błędu walidacji:
+
+```json
+{ "blad": { "kod": "WALIDACJA", "komunikat": "Popraw zaznaczone pola.", "pola": { "bateria": "Wartość musi być liczbą całkowitą od 0 do 100." } } }
 ```
