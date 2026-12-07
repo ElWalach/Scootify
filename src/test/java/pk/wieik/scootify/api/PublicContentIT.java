@@ -235,7 +235,7 @@ class PublicContentIT {
                 .header("Content-Type", "text/plain")
                 .POST(HttpRequest.BodyPublishers.ofString(contactJson("Wiadomość testowa"))).build(),
                 HttpResponse.BodyHandlers.ofString());
-        assertEquals(400, res.statusCode());
+        assertEquals(415, res.statusCode());
     }
 
     @Test

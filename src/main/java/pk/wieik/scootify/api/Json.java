@@ -45,11 +45,11 @@ public final class Json {
     public static <T> T read(HttpServletRequest req, Class<T> type) throws IOException {
         String contentType = req.getContentType();
         if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("application/json")) {
-            throw ApiException.walidacja("Oczekiwano nagłówka Content-Type: application/json.");
+            throw ApiException.nieobslugiwanyTyp();
         }
         try (InputStream in = req.getInputStream()) {
             byte[] bytes = in.readNBytes(MAX_BODY_BYTES + 1);
-            if (bytes.length > MAX_BODY_BYTES) throw ApiException.walidacja("Treść żądania jest zbyt duża.");
+            if (bytes.length > MAX_BODY_BYTES) throw ApiException.zaDuzeZadanie();
             return parse(new String(bytes, StandardCharsets.UTF_8), type);
         }
     }
@@ -64,6 +64,14 @@ public final class Json {
         resp.setContentLength(bytes.length);
         OutputStream out = resp.getOutputStream();
         out.write(bytes);
+    }
+
+    /** 201 with {@code Location}: the request URL without trailing slashes, then {@code /id}. */
+    public static void created(HttpServletRequest req, HttpServletResponse resp, Object id, Object body)
+            throws IOException {
+        String base = req.getRequestURL().toString().replaceAll("/+$", "");
+        resp.setHeader("Location", base + "/" + id);
+        write(resp, 201, body);
     }
 
     public record ErrorBody(Blad blad) {}

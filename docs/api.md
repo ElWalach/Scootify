@@ -96,7 +96,7 @@ Contract for every `/api/*` endpoint. Conventions below are binding for all endp
 In dev the Vite server proxies `/api` to Tomcat.
 
 **Format** – JSON, UTF-8. Request bodies need `Content-Type: application/json` (file uploads: `multipart/form-data`);
-otherwise `400 WALIDACJA`. Field names and query parameters are Polish camelCase (`kodQr`, `strona`, `liczba`).
+otherwise `415 NIEOBSLUGIWANY_TYP`; a body over 1 MiB gets `413 ZA_DUZE_ZADANIE`. Field names and query parameters are Polish camelCase (`kodQr`, `strona`, `liczba`).
 Times are ISO strings `yyyy-MM-dd'T'HH:mm:ss` (local time), money is PLN with 2 decimals. `null` values are
 serialised explicitly. Success statuses: `200` read/update, `201` + body on create, `204` empty success.
 Every `/api/*` response carries `Cache-Control: no-store`.
@@ -134,11 +134,13 @@ those examples send no JSON header.
 
 | Status | `kod`                 | Meaning                                   |
 |--------|-----------------------|-------------------------------------------|
-| 400    | `WALIDACJA`           | malformed JSON, wrong content type, invalid field/parameter |
+| 400    | `WALIDACJA`           | malformed JSON, invalid field/parameter   |
 | 401    | `NIEZALOGOWANY`       | no (valid) session                        |
 | 403    | `BRAK_UPRAWNIEN`      | missing CSRF header, wrong role, blocked account |
 | 404    | `NIE_ZNALEZIONO`      | resource doesn't exist                    |
 | 405    | `METODA_NIEDOZWOLONA` | HTTP method not supported for this URL    |
+| 413    | `ZA_DUZE_ZADANIE`     | request body larger than 1 MiB            |
+| 415    | `NIEOBSLUGIWANY_TYP`  | JSON body without `Content-Type: application/json` |
 | 409    | `KONFLIKT`            | state conflict (e.g. scooter already rented) |
 | 422    | `POZA_STREFA`         | the vehicle is outside its target zone (service relocation) |
 | 429    | `ZA_DUZO_ZAPYTAN`     | rate limit exceeded (e.g. contact form)   |
