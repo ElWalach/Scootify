@@ -108,6 +108,8 @@ Backend only, without Node: `./mvnw package -Pskip-frontend` (or `-DskipFrontend
 | `-Dscootify.simulation.intervalSeconds=N` | `15` | seconds between simulation ticks, a positive whole number |
 | `VITE_BACKEND_URL` (frontend, dev) | `http://localhost:8080/scootify` | backend that Vite proxies `/api` to |
 
+Alternatywne API REST w Node.js + Express (ten sam zasób `/api/hulajnogi`, wspólna baza): [`node-api/README.md`](node-api/README.md).
+
 ## 🧪 Tests
 
 ```bash
