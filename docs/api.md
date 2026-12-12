@@ -91,6 +91,9 @@ Contract for every `/api/*` endpoint. Conventions below are binding for all endp
   - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/pickup`](#post-apiservicerelocationstaskidvehiclesscooteridpickup)
   - [`POST /api/service/relocations/{taskId}/vehicles/{scooterId}/deliver`](#post-apiservicerelocationstaskidvehiclesscooteriddeliver)
 - [Hulajnogi – `/api/hulajnogi`](#hulajnogi-rest-z-instrukcji-etapu-3--apihulajnogi)
+- [JWT (course stage 4) – `/api/jwt/*`](#jwt-course-stage-4--apijwt)
+  - [`POST /api/jwt/login`](#post-apijwtlogin)
+  - [`GET /api/jwt/me`](#get-apijwtme)
 
 ## Conventions
 
@@ -103,7 +106,8 @@ Times are ISO strings `yyyy-MM-dd'T'HH:mm:ss` (local time), money is PLN with 2 
 serialised explicitly. Success statuses: `200` read/update, `201` + body on create, `204` empty success.
 Every `/api/*` response carries `Cache-Control: no-store`.
 
-**Authentication** – cookie session (`JSESSIONID`, HttpOnly, SameSite=Lax), created by logging in.
+**Authentication** – cookie session (`JSESSIONID`, HttpOnly, SameSite=Lax), created by logging in. Selected endpoints
+also accept a `Bearer` access token, see [JWT](#jwt-course-stage-4--apijwt).
 
 | Path prefix                  | Requires                               | Otherwise                  |
 |------------------------------|----------------------------------------|----------------------------|
@@ -137,7 +141,8 @@ those examples send no JSON header.
 | Status | `kod`                 | Meaning                                   |
 |--------|-----------------------|-------------------------------------------|
 | 400    | `WALIDACJA`           | malformed JSON, invalid field/parameter   |
-| 401    | `NIEZALOGOWANY`       | no (valid) session                        |
+| 401    | `NIEZALOGOWANY`       | no (valid) session or token               |
+| 401    | `NIEPRAWIDLOWY_TOKEN` | Bearer token invalid or expired (only where Bearer is accepted: `/api/jwt/me`, `POST`/`PUT` `/api/hulajnogi`) |
 | 403    | `BRAK_UPRAWNIEN`      | missing CSRF header, wrong role, blocked account |
 | 404    | `NIE_ZNALEZIONO`      | resource doesn't exist                    |
 | 405    | `METODA_NIEDOZWOLONA` | HTTP method not supported for this URL    |
@@ -1587,11 +1592,12 @@ Odpowiednik przykładu `BooksApiServlet` z instrukcji etapu 3 (zasób „ksiazki
 |---|---|---|---|
 | `GET /api/hulajnogi` | publiczny | `200` – tablica `Hulajnoga` (po `id`) | – |
 | `GET /api/hulajnogi/{id}` | publiczny | `200` – `Hulajnoga` | `400` id nie jest dodatnią liczbą całkowitą · `404` „Nie znaleziono hulajnogi.” |
-| `POST /api/hulajnogi` | serwisant lub administrator | `201` + nagłówek `Location` + `Hulajnoga` | `401` brak sesji · `403` klient · `400` ID w adresie / walidacja / nieznany `modelId` lub `strefaId` · `415` · `413` |
-| `PUT /api/hulajnogi/{id}` | serwisant lub administrator | `200` + `Hulajnoga` | `400` brak ID w adresie / walidacja · `401` · `403` · `404` nieznana hulajnoga · `415` · `413` |
+| `POST /api/hulajnogi` | serwisant lub administrator (sesja albo token [`Bearer`](#jwt-course-stage-4--apijwt)) | `201` + nagłówek `Location` + `Hulajnoga` | `401` brak sesji i tokenu · `401` `NIEPRAWIDLOWY_TOKEN` · `403` klient · `400` ID w adresie / walidacja / nieznany `modelId` lub `strefaId` · `415` · `413` |
+| `PUT /api/hulajnogi/{id}` | serwisant lub administrator (sesja albo token [`Bearer`](#jwt-course-stage-4--apijwt)) | `200` + `Hulajnoga` | `400` brak ID w adresie / walidacja · `401` brak sesji i tokenu · `401` `NIEPRAWIDLOWY_TOKEN` · `403` · `404` nieznana hulajnoga · `415` · `413` |
 
 Uwagi: `POST` i `PUT` wymagają nagłówka `X-Requested-With: XMLHttpRequest` (bez niego `403`, `ApiSecurityFilter`),
-a zablokowani użytkownicy dostają `403`. Sesja jest sprawdzana przed odczytem treści. Pole `status` nie jest zapisywane
+a zablokowani użytkownicy dostają `403`. Sesja jest sprawdzana przed odczytem treści. Zamiast sesji można wysłać token
+`Bearer` z [`POST /api/jwt/login`](#post-apijwtlogin); wtedy zły lub wygasły token daje `401 NIEPRAWIDLOWY_TOKEN`. Pole `status` nie jest zapisywane
 przez API: nowa hulajnoga dostaje status z bazy (`dostepna`), a `PUT` go nie zmienia.
 
 **Treść `POST` i `PUT`** – obiekt JSON z dokładnie sześcioma polami. Inny klucz lub brakujący klucz → `400`,
@@ -1649,4 +1655,81 @@ Przykład błędu walidacji:
 
 ```json
 { "blad": { "kod": "WALIDACJA", "komunikat": "Popraw zaznaczone pola.", "pola": { "bateria": "Wartość musi być liczbą całkowitą od 0 do 100." } } }
+```
+
+## JWT (course stage 4) – `/api/jwt/*`
+
+Część C etapu 4 kursu: token dostępowy JWT obok sesji. Sesje zostają na `/api/auth/*`. Tokeny działają tylko tam,
+gdzie opisano poniżej. Implementacja: `JwtServlet` (endpointy), `auth/JwtService` (wystawianie i weryfikacja, biblioteka
+Nimbus JOSE+JWT) i `ApiSecurityFilter` (nagłówek `Bearer`).
+
+**Token** – JWT podpisany HS256, nagłówek `{"alg":"HS256","typ":"JWT"}`, claimy:
+
+- `iss` = `scootify-node`, `aud` = `scootify-api` – te same wartości co w `node-api/`, więc token wystawiony w Javie
+  weryfikuje się w Node i odwrotnie;
+- `sub` = id użytkownika jako tekst, `uprawnienia` = `0` / `1` / `2` (informacyjnie);
+- `iat`, `exp` = `iat` + 900 s (`expiresIn: 900`), `jti` = losowy UUID.
+
+Weryfikacja: `alg` musi być `HS256` (token z `alg: none` ani z innym algorytmem jest odrzucany), zgodny podpis, `iss`,
+`aud`, `exp` z tolerancją 5 s, `sub` będący dodatnią liczbą całkowitą.
+
+**Klucz** – zmienna środowiskowa `JWT_SECRET_B64` (właściwość systemowa o tej samej nazwie ma pierwszeństwo): 32 losowe
+bajty zapisane w Base64, czyli 44 znaki kończące się `=`. Ta sama wartość co w `node-api/`. Klucz jest czytany przy
+pierwszym użyciu. Gdy zmiennej brakuje lub jest niepoprawna, endpointy tokenów i żądania z `Bearer` odpowiadają
+`500 BLAD_SERWERA` (szczegóły w logu serwera), a reszta API działa jak dotąd.
+
+**Gdzie działa `Bearer`** – nagłówek `Authorization: Bearer <token>` jest brany pod uwagę tylko na `GET /api/jwt/me`
+oraz na `POST /api/hulajnogi` i `PUT /api/hulajnogi/{id}`. Na każdym innym endpoincie jest ignorowany i obowiązuje sesja. Publiczny
+`GET /api/hulajnogi` ignoruje token. Wymóg nagłówka `X-Requested-With` dla zapisów pozostaje bez zmian.
+
+**Rola i blokada** są czytane z bazy przy każdym żądaniu, nie z tokenu: zmiana roli albo zablokowanie konta działa od
+następnego żądania, a usunięte konto dostaje `401`. Token nie jest odnawiany – po 15 minutach trzeba zalogować się
+ponownie.
+
+### `POST /api/jwt/login`
+
+```json
+{ "login": "jan@example.com", "haslo": "correct-horse-battery" }
+```
+
+Wymaga `X-Requested-With: XMLHttpRequest` (bez niego `403 BRAK_UPRAWNIEN`). Walidacja i błędy są takie same jak w
+[`POST /api/auth/login`](#post-apiauthlogin), bo endpoint korzysta z tej samej usługi `AuthService.login`:
+`400 WALIDACJA`, `401 NIEPRAWIDLOWE_DANE`, `403 KONTO_ZABLOKOWANE`, `429 ZA_DUZO_ZAPYTAN`. Endpoint **nie tworzy sesji
+ani cookie**.
+
+- `200`:
+
+```json
+{ "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.…", "tokenType": "Bearer", "expiresIn": 900,
+  "user": { "id": 7, "login": "jan@example.com", "imieNazwisko": "Jan Kowalski", "email": "jan@example.com",
+            "telefon": "+48 123 456 789", "rola": "klient", "saldo": 0.0, "zablokowany": false,
+            "utworzono": "2026-03-01T12:00:00" } }
+```
+
+```bash
+curl -s -X POST http://localhost:8080/scootify/api/jwt/login \
+  -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"login":"jan@example.com","haslo":"correct-horse-battery"}'
+```
+
+### `GET /api/jwt/me`
+
+Nagłówek `Authorization: Bearer <accessToken>`. `200` + `User` (świeży z bazy).
+
+- `401 NIEZALOGOWANY` – brak nagłówka `Bearer` (sama sesja tu nie wystarcza) albo konto usunięte po wystawieniu tokenu.
+- `401 NIEPRAWIDLOWY_TOKEN` – „Token jest niepoprawny lub wygasł.” – zły podpis, błędny format, zły `iss` lub `aud`,
+  wygasły `exp`, inny `alg` niż `HS256`.
+- `403 BRAK_UPRAWNIEN` – „Twoje konto zostało zablokowane.” – konto zablokowane po wystawieniu tokenu.
+- `500 BLAD_SERWERA` – brak lub niepoprawny `JWT_SECRET_B64`.
+
+```bash
+curl -s http://localhost:8080/scootify/api/jwt/me -H "Authorization: Bearer $TOKEN"
+```
+
+Zapis hulajnogi tym samym tokenem (serwisant lub administrator; klient dostaje `403`):
+
+```bash
+curl -i -X POST http://localhost:8080/scootify/api/hulajnogi \
+  -H "Authorization: Bearer $TOKEN" -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
+  -d '{"kodQr":"HUL-JWT-01","modelId":1,"strefaId":1,"bateria":90,"szerokosc":52.1,"dlugosc":21.0}'
 ```
