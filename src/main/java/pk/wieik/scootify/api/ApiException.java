@@ -43,6 +43,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(401, "NIEZALOGOWANY", "Zaloguj się, aby kontynuować.", Map.of());
     }
 
+    public static ApiException nieprawidlowyToken() {
+        return new ApiException(401, "NIEPRAWIDLOWY_TOKEN", "Token jest niepoprawny lub wygasł.", Map.of());
+    }
+
     public static ApiException brakUprawnien() {
         return brakUprawnien("Brak uprawnień do wykonania tej operacji.");
     }

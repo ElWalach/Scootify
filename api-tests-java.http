@@ -94,3 +94,69 @@ X-Requested-With: XMLHttpRequest
   "szerokosc": 52.1,
   "dlugosc": 21.0
 }
+
+### JWT (etap 4): logowanie tokenem (zapisuje accessToken w zmiennej jwt)
+# WPISZ_HASLO to placeholder – wpisz hasło lokalnie i nie zapisuj go w tym pliku.
+POST {{baseUrl}}/api/jwt/login
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "login": "admin",
+  "haslo": "WPISZ_HASLO"
+}
+
+> {%
+    client.test("Zalogowano tokenem (200)", function () {
+        client.assert(response.status === 200, "Oczekiwano 200, a jest " + response.status);
+    });
+    client.global.set("jwt", response.body.accessToken);
+%}
+
+### JWT: dane zalogowanego z tokenu (200)
+GET {{baseUrl}}/api/jwt/me
+Authorization: Bearer {{jwt}}
+Accept: application/json
+
+### JWT: dodanie hulajnogi tokenem serwisanta/administratora (201)
+POST {{baseUrl}}/api/hulajnogi
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "kodQr": "JWT-{{$random.integer(1000, 9999)}}",
+  "modelId": 1,
+  "strefaId": 1,
+  "bateria": 90,
+  "szerokosc": 52.1,
+  "dlugosc": 21.0
+}
+
+### JWT: aktualizacja hulajnogi 1 tokenem (200)
+PUT {{baseUrl}}/api/hulajnogi/1
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "kodQr": "HUL-001",
+  "modelId": 1,
+  "strefaId": 1,
+  "bateria": 80,
+  "szerokosc": 52.2297,
+  "dlugosc": 21.0122
+}
+
+### JWT: zepsuty token (401 NIEPRAWIDLOWY_TOKEN)
+GET {{baseUrl}}/api/jwt/me
+Authorization: Bearer zepsuty.token.123
+Accept: application/json
+
+### Token z Node.js
+# Token można też wystawić w node-api (node-api/api-tests.http, żądanie logowania JWT – dostępne po wdrożeniu
+# etapu 4 w Node). Zmienna globalna jwt jest wspólna dla obu plików IntelliJ, a oba serwery muszą mieć ten sam
+# JWT_SECRET_B64. Jeśli zmienna jwt pochodzi z Node, to żądanie powinno zwrócić 200.
+GET {{baseUrl}}/api/jwt/me
+Authorization: Bearer {{jwt}}
+Accept: application/json

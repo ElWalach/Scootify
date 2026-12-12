@@ -83,9 +83,13 @@ public class ScooterRestServlet extends ApiServlet {
         Json.write(resp, 200, saved);
     }
 
-    /** Session with uprawnienia ≥ 1 (serwisant or administrator); checked before the body is read. */
+    /**
+     * Session or JWT (set by {@link ApiSecurityFilter} for Bearer requests) with uprawnienia ≥ 1 (serwisant or
+     * administrator); checked before the body is read.
+     */
     private static void requireStaff(HttpServletRequest req) {
-        CurrentUser user = Sessions.requireUser(req);
+        CurrentUser user = req.getAttribute(ApiSecurityFilter.JWT_USER) instanceof CurrentUser jwt
+                ? jwt : Sessions.requireUser(req);
         if (!user.isService()) {
             throw ApiException.brakUprawnien("Operacja wymaga uprawnień serwisanta lub administratora.");
         }
