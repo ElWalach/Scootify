@@ -9,6 +9,7 @@ import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import pk.wieik.scootify.auth.JwtService;
 import pk.wieik.scootify.repository.UserStatusRepository;
 
 import java.io.IOException;
@@ -21,6 +22,8 @@ import java.util.Set;
 public class ApiSecurityFilter implements Filter {
     static final String CSRF_HEADER = "X-Requested-With";
     static final String CSRF_VALUE = "XMLHttpRequest";
+    /** Request attribute holding the {@link CurrentUser} authenticated by a Bearer token. */
+    static final String JWT_USER = "jwtUser";
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     /** Blocked users may still log out. */
     private static final String LOGOUT_PATH = "/api/auth/logout";
@@ -53,6 +56,17 @@ public class ApiSecurityFilter implements Filter {
 
         // Decoded + normalised by the container (unlike getRequestURI), so prefix checks can't be dodged.
         String path = req.getServletPath() + (req.getPathInfo() == null ? "" : req.getPathInfo());
+
+        // Bearer is accepted only on these course paths; the rest of the API stays session-based.
+        // Public GET /api/hulajnogi ignores tokens, as in node-api.
+        boolean bearerPath = path.equals("/api/jwt/me")
+                || (!SAFE_METHODS.contains(req.getMethod()) && isUnder(path, "/api/hulajnogi"));
+        String authorization = req.getHeader("Authorization");
+        if (bearerPath && authorization != null && authorization.startsWith("Bearer ")) {
+            authenticateBearer(req, authorization.substring(7));
+            return;
+        }
+
         Optional<CurrentUser> user = Sessions.currentUser(req);
         Optional<UserStatusRepository.State> account = Optional.empty();
         if (user.isPresent() && !LOGOUT_PATH.equals(path)) {
@@ -78,6 +92,28 @@ public class ApiSecurityFilter implements Filter {
         if (account.isPresent() && account.get().zablokowany()) {
             throw ApiException.brakUprawnien("Twoje konto zostało zablokowane.");
         }
+    }
+
+    /**
+     * Checks a Bearer token and stores the user in {@link #JWT_USER}. The role and blocked flag come from the
+     * database, not the token, so changes apply at the next request.
+     */
+    private void authenticateBearer(HttpServletRequest req, String token) throws SQLException {
+        if (token.isEmpty() || token.chars().anyMatch(Character::isWhitespace)) throw ApiException.nieprawidlowyToken();
+        int id;
+        try {
+            id = JwtService.verify(token);
+        } catch (JwtService.InvalidTokenException e) {
+            throw ApiException.nieprawidlowyToken();
+        } catch (IllegalStateException e) { // only JWT_SECRET_B64 missing/invalid: a server fault, not the client's
+            req.getServletContext().log("Brak lub niepoprawny JWT_SECRET_B64", e);
+            throw ApiException.bladSerwera();
+        }
+        UserStatusRepository.State state = users.state(id).orElseThrow(ApiException::niezalogowany);
+        if (state.zablokowany()) throw ApiException.brakUprawnien("Twoje konto zostało zablokowane.");
+        String rola = CurrentUser.rolaFor(state.uprawnienia());
+        if (rola == null) throw ApiException.niezalogowany();
+        req.setAttribute(JWT_USER, new CurrentUser(id, state.login(), rola));
     }
 
     /**
