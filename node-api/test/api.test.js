@@ -3,13 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const jwt = require('jsonwebtoken');
 
 // Baza tymczasowa – ustawiona PRZED wczytaniem modułów src, bo połączenie otwiera się leniwie z tej zmiennej.
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'scootify-node-test-'));
 const dbFile = path.join(tmpDir, 'test.db');
 fs.writeFileSync(dbFile, '');
 process.env.SCOOTIFY_DB_PATH = dbFile;
-process.env.SESSION_SECRET = 'test-secret-only-for-node-api-tests-0123456789';
+process.env.JWT_SECRET_B64 = Buffer.alloc(32, 7).toString('base64');
+const TEST_SECRET = Buffer.alloc(32, 7);
 
 const { initializeDatabase, getDatabase } = require('../src/database');
 const { hashPassword, verifyPassword } = require('../src/passwords');
@@ -18,10 +20,11 @@ const { createApp } = require('../src/server');
 const VALID = { kodQr: 'NODE-TEST-1', modelId: 1, strefaId: 1, bateria: 90, szerokosc: 50.06, dlugosc: 19.94 };
 let base;
 let server;
+let serwisantId;
 
-function send(method, url, { body, cookie, type = 'application/json' } = {}) {
+function send(method, url, { body, token, type = 'application/json' } = {}) {
   const headers = {};
-  if (cookie) headers.cookie = cookie;
+  if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = type;
   return fetch(base + url, {
     method,
@@ -31,9 +34,18 @@ function send(method, url, { body, cookie, type = 'application/json' } = {}) {
 }
 
 async function login(loginName, haslo) {
-  const res = await send('POST', '/logowanie', { body: { login: loginName, haslo } });
-  const cookie = res.ok ? res.headers.getSetCookie()[0].split(';')[0] : undefined;
-  return { res, cookie };
+  const res = await send('POST', '/api/auth/login', { body: { login: loginName, haslo } });
+  const token = res.ok ? (await res.clone().json()).accessToken : undefined;
+  return { res, token };
+}
+
+// Token podpisany ręcznie – do testów odrzucania spreparowanych tokenów.
+function signed(claims, options = {}, secret = TEST_SECRET) {
+  return jwt.sign(
+    { uprawnienia: 1 },
+    secret,
+    { algorithm: 'HS256', issuer: 'scootify-node', audience: 'scootify-api', subject: String(serwisantId), expiresIn: 900, ...options },
+  );
 }
 
 before(async () => {
@@ -50,6 +62,8 @@ before(async () => {
   addUser.run('zablokowany', await hashPassword('haslo-zablokowanego'), 1, 1);
   addUser.run('zmienny', await hashPassword('haslo-zmiennego'), 1, 0);
   addUser.run('zdegradowany', await hashPassword('haslo-zdegradowanego'), 1, 0);
+  addUser.run('usuniety', await hashPassword('haslo-usunietego'), 1, 0);
+  serwisantId = db.prepare("SELECT id FROM uzytkownicy WHERE login = 'serwisant'").get().id;
 
   server = createApp().listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -74,6 +88,113 @@ describe('hasła', () => {
     assert.equal(await verifyPassword('x', 'to-nie-jest-hash'), false);
     assert.equal(await verifyPassword('x', 'pbkdf2_sha256$abc$AAAA$BBBB'), false);
     assert.equal(await verifyPassword('x', null), false);
+  });
+});
+
+describe('logowanie i tokeny JWT', () => {
+  test('logowanie poprawnym hasłem – 200, token Bearer, no-store, bez hasła w odpowiedzi', async () => {
+    const res = await send('POST', '/api/auth/login', { body: { login: 'serwisant', haslo: 'haslo-serwisanta' } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    const json = await res.json();
+    assert.equal(json.tokenType, 'Bearer');
+    assert.equal(json.expiresIn, 900);
+    assert.equal(json.accessToken.split('.').length, 3);
+    assert.deepEqual(json.user, { id: serwisantId, login: 'serwisant', uprawnienia: 1 });
+    assert.equal(JSON.stringify(json).includes('haslo-serwisanta'), false);
+    assert.equal('haslo' in json.user, false);
+  });
+
+  test('logowanie z Content-Type text/plain – 415', async () => {
+    const res = await send('POST', '/api/auth/login', { body: 'login=serwisant&haslo=x', type: 'text/plain' });
+    assert.equal(res.status, 415);
+  });
+
+  test('logowanie bez pól – 400', async () => {
+    const res = await send('POST', '/api/auth/login', { body: { login: 'serwisant' } });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).blad.komunikat, 'Podaj login i hasło.');
+  });
+
+  test('logowanie złym hasłem – 401', async () => {
+    const { res } = await login('serwisant', 'zle-haslo');
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).blad.kod, 'NIEPRAWIDLOWE_DANE');
+  });
+
+  test('poprawny login, hasło z dopiskiem – 401 (nie przepuszcza każdego hasła)', async () => {
+    const { res, token } = await login('serwisant', 'haslo-serwisanta-zle');
+    assert.equal(res.status, 401);
+    assert.equal(token, undefined);
+  });
+
+  test('logowanie zablokowanego konta – 403', async () => {
+    const { res, token } = await login('zablokowany', 'haslo-zablokowanego');
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).blad.kod, 'KONTO_ZABLOKOWANE');
+    assert.equal(token, undefined);
+  });
+
+  test('GET /api/auth/me bez tokenu – 401 BRAK_TOKENU', async () => {
+    const res = await send('GET', '/api/auth/me');
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).blad.kod, 'BRAK_TOKENU');
+  });
+
+  test('GET /api/auth/me z poprawnym tokenem – 200', async () => {
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('GET', '/api/auth/me', { token });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { id: serwisantId, login: 'serwisant', uprawnienia: 1 });
+  });
+
+  test('GET /api/auth/me z losowym tokenem – 401 NIEPRAWIDLOWY_TOKEN', async () => {
+    const res = await send('GET', '/api/auth/me', { token: 'eyJhbGciOiJIUzI1NiJ9.nieprawidlowy.podpis' });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).blad.kod, 'NIEPRAWIDLOWY_TOKEN');
+  });
+
+  test('nagłówek Authorization: Basic – 401 BRAK_TOKENU', async () => {
+    const res = await fetch(base + '/api/auth/me', { headers: { authorization: 'Basic xyz' } });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).blad.kod, 'BRAK_TOKENU');
+  });
+
+  test('token podpisany innym sekretem – 401', async () => {
+    const token = signed({}, {}, Buffer.alloc(32, 9));
+    const res = await send('GET', '/api/auth/me', { token });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).blad.kod, 'NIEPRAWIDLOWY_TOKEN');
+  });
+
+  test('token z alg none – 401', async () => {
+    const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { iss: 'scootify-node', aud: 'scootify-api', sub: String(serwisantId), uprawnienia: 2, iat: now, exp: now + 900 };
+    const token = `${b64({ alg: 'none', typ: 'JWT' })}.${b64(claims)}.`;
+    const res = await send('GET', '/api/auth/me', { token });
+    assert.equal(res.status, 401);
+  });
+
+  test('wygasły token – 401', async () => {
+    const token = signed({}, { expiresIn: -60 });
+    const res = await send('GET', '/api/auth/me', { token });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).blad.kod, 'NIEPRAWIDLOWY_TOKEN');
+  });
+
+  test('token z innym odbiorcą (aud) – 401', async () => {
+    const token = signed({}, { audience: 'inny-odbiorca' });
+    const res = await send('GET', '/api/auth/me', { token });
+    assert.equal(res.status, 401);
+  });
+
+  test('usunięte konto – 401', async () => {
+    const { token } = await login('usuniety', 'haslo-usunietego');
+    getDatabase().prepare("DELETE FROM uzytkownicy WHERE login = 'usuniety'").run();
+    const res = await send('GET', '/api/auth/me', { token });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).blad.kod, 'NIEZALOGOWANY');
   });
 });
 
@@ -109,68 +230,38 @@ describe('API hulajnóg', () => {
     assert.deepEqual(blad.pola, { id: 'ID musi być dodatnią liczbą całkowitą.' });
   });
 
-  test('POST bez sesji – 401', async () => {
+  test('POST bez tokenu – 401 BRAK_TOKENU', async () => {
     const res = await send('POST', '/api/hulajnogi', { body: VALID });
     assert.equal(res.status, 401);
-    assert.equal((await res.json()).blad.kod, 'NIEZALOGOWANY');
+    assert.equal((await res.json()).blad.kod, 'BRAK_TOKENU');
   });
 
   test('POST jako klient (uprawnienia 0) – 403', async () => {
-    const { cookie } = await login('klient', 'haslo-klienta');
-    const res = await send('POST', '/api/hulajnogi', { body: VALID, cookie });
+    const { token } = await login('klient', 'haslo-klienta');
+    const res = await send('POST', '/api/hulajnogi', { body: VALID, token });
     assert.equal(res.status, 403);
   });
 
-  test('logowanie złym hasłem – 401', async () => {
-    const { res } = await login('serwisant', 'zle-haslo');
-    assert.equal(res.status, 401);
-    assert.equal((await res.json()).blad.kod, 'NIEPRAWIDLOWE_DANE');
-  });
-
-  test('poprawny login, hasło z dopiskiem – 401 (nie przepuszcza każdego hasła)', async () => {
-    const { res, cookie } = await login('serwisant', 'haslo-serwisanta-zle');
-    assert.equal(res.status, 401);
-    assert.equal(cookie, undefined);
-  });
-
   test('zablokowanie konta po zalogowaniu – POST 403 KONTO_ZABLOKOWANE', async () => {
-    const { cookie } = await login('zmienny', 'haslo-zmiennego');
+    const { token } = await login('zmienny', 'haslo-zmiennego');
     getDatabase().prepare("UPDATE uzytkownicy SET zablokowany = 1 WHERE login = 'zmienny'").run();
-    const res = await send('POST', '/api/hulajnogi', { body: VALID, cookie });
+    const res = await send('POST', '/api/hulajnogi', { body: VALID, token });
     assert.equal(res.status, 403);
     assert.equal((await res.json()).blad.kod, 'KONTO_ZABLOKOWANE');
     getDatabase().prepare("UPDATE uzytkownicy SET zablokowany = 0 WHERE login = 'zmienny'").run();
   });
 
   test('zmiana uprawnień po zalogowaniu – POST 403 BRAK_UPRAWNIEN', async () => {
-    const { cookie } = await login('zdegradowany', 'haslo-zdegradowanego');
+    const { token } = await login('zdegradowany', 'haslo-zdegradowanego');
     getDatabase().prepare("UPDATE uzytkownicy SET uprawnienia = 0 WHERE login = 'zdegradowany'").run();
-    const res = await send('POST', '/api/hulajnogi', { body: VALID, cookie });
+    const res = await send('POST', '/api/hulajnogi', { body: VALID, token });
     assert.equal(res.status, 403);
     assert.equal((await res.json()).blad.kod, 'BRAK_UPRAWNIEN');
   });
 
-  test('logowanie bez pól – 400', async () => {
-    const res = await send('POST', '/logowanie', { body: { login: 'serwisant' } });
-    assert.equal(res.status, 400);
-  });
-
-  test('logowanie zablokowanego konta – 403', async () => {
-    const { res } = await login('zablokowany', 'haslo-zablokowanego');
-    assert.equal(res.status, 403);
-    assert.equal((await res.json()).blad.kod, 'KONTO_ZABLOKOWANE');
-  });
-
-  test('logowanie poprawnym hasłem – 200 i cookie sesji', async () => {
-    const { res, cookie } = await login('serwisant', 'haslo-serwisanta');
-    assert.equal(res.status, 200);
-    assert.match(cookie, /^scootify-node\.sid=/);
-    assert.deepEqual(await res.json(), { komunikat: 'Zalogowano', login: 'serwisant', uprawnienia: 1 });
-  });
-
   test('POST po zalogowaniu – 201, Location i body', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const res = await send('POST', '/api/hulajnogi', { body: VALID, cookie });
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('POST', '/api/hulajnogi', { body: VALID, token });
     assert.equal(res.status, 201);
     const created = await res.json();
     assert.equal(res.headers.get('location'), `/api/hulajnogi/${created.id}`);
@@ -179,21 +270,21 @@ describe('API hulajnóg', () => {
   });
 
   test('PUT istniejącej – 200 z zaktualizowanym obiektem', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const res = await send('PUT', '/api/hulajnogi/1', { body: { ...VALID, kodQr: 'TEST-001', bateria: 55 }, cookie });
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('PUT', '/api/hulajnogi/1', { body: { ...VALID, kodQr: 'TEST-001', bateria: 55 }, token });
     assert.equal(res.status, 200);
     assert.equal((await res.json()).bateria, 55);
   });
 
   test('PUT nieistniejącej – 404', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const res = await send('PUT', '/api/hulajnogi/999999', { body: VALID, cookie });
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('PUT', '/api/hulajnogi/999999', { body: VALID, token });
     assert.equal(res.status, 404);
   });
 
   test('niepoprawne wartości – 400 z polami', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const res = await send('POST', '/api/hulajnogi', { body: { ...VALID, bateria: 150 }, cookie });
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('POST', '/api/hulajnogi', { body: { ...VALID, bateria: 150 }, token });
     assert.equal(res.status, 400);
     const { blad } = await res.json();
     assert.equal(blad.kod, 'WALIDACJA');
@@ -201,9 +292,9 @@ describe('API hulajnóg', () => {
   });
 
   test('zła lista kluczy (nieznane pole, brak wymaganego) – 400', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
+    const { token } = await login('serwisant', 'haslo-serwisanta');
     const { dlugosc, ...bezDlugosci } = VALID;
-    const res = await send('POST', '/api/hulajnogi', { body: { ...bezDlugosci, status: 'w_uzyciu' }, cookie });
+    const res = await send('POST', '/api/hulajnogi', { body: { ...bezDlugosci, status: 'w_uzyciu' }, token });
     assert.equal(res.status, 400);
     const { pola } = (await res.json()).blad;
     assert.ok('dlugosc' in pola);
@@ -211,29 +302,29 @@ describe('API hulajnóg', () => {
   });
 
   test('Content-Type text/plain – 415', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const res = await send('POST', '/api/hulajnogi', { body: JSON.stringify(VALID), type: 'text/plain', cookie });
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('POST', '/api/hulajnogi', { body: JSON.stringify(VALID), type: 'text/plain', token });
     assert.equal(res.status, 415);
   });
 
   test('niepoprawny JSON – 400', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const res = await send('POST', '/api/hulajnogi', { body: '{to nie json', cookie });
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('POST', '/api/hulajnogi', { body: '{to nie json', token });
     assert.equal(res.status, 400);
     assert.equal((await res.json()).blad.komunikat, 'Nieprawidłowy format JSON.');
   });
 
   test('nieistniejący modelId – 400 z komunikatem o bazie', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const res = await send('POST', '/api/hulajnogi', { body: { ...VALID, modelId: 999 }, cookie });
+    const { token } = await login('serwisant', 'haslo-serwisanta');
+    const res = await send('POST', '/api/hulajnogi', { body: { ...VALID, modelId: 999 }, token });
     assert.equal(res.status, 400);
     assert.equal((await res.json()).blad.komunikat, 'Sprawdź modelId, strefaId i unikalność kodQr.');
   });
 
   test('body większe niż 1 MB – 413', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
+    const { token } = await login('serwisant', 'haslo-serwisanta');
     const huge = JSON.stringify({ ...VALID, kodQr: 'A'.repeat(1_100_000) });
-    const res = await send('POST', '/api/hulajnogi', { body: huge, cookie });
+    const res = await send('POST', '/api/hulajnogi', { body: huge, token });
     assert.equal(res.status, 413);
     assert.equal((await res.json()).blad.kod, 'ZA_DUZE_ZADANIE');
   });
@@ -243,13 +334,19 @@ describe('API hulajnóg', () => {
     assert.equal(res.status, 400);
     assert.equal((await res.json()).blad.komunikat, 'POST wykonujemy na /api/hulajnogi (bez ID).');
   });
+});
 
-  test('wylogowanie kończy sesję – kolejny POST 401', async () => {
-    const { cookie } = await login('serwisant', 'haslo-serwisanta');
-    const out = await send('POST', '/wyloguj', { cookie });
-    assert.equal(out.status, 200);
-    assert.deepEqual(await out.json(), { komunikat: 'Wylogowano' });
-    const res = await send('POST', '/api/hulajnogi', { body: VALID, cookie });
-    assert.equal(res.status, 401);
+describe('frontend', () => {
+  test('GET / – strona logowania (HTML)', async () => {
+    const res = await fetch(base + '/');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+    assert.match(await res.text(), /id="loginForm"/);
+  });
+
+  test('GET /app.js – skrypt JavaScript', async () => {
+    const res = await fetch(base + '/app.js');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /javascript/);
   });
 });

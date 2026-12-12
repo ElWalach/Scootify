@@ -7,10 +7,10 @@ function findUser(login) {
     .get(login) ?? null;
 }
 
-// Stan konta czytany z bazy przy każdym żądaniu z sesją (blokada, zmiana uprawnień).
+// Stan konta czytany z bazy przy każdym żądaniu z JWT (blokada, zmiana uprawnień, usunięcie konta).
 function findAccountById(id) {
   return getDatabase()
-    .prepare('SELECT uprawnienia, zablokowany FROM uzytkownicy WHERE id = ?')
+    .prepare('SELECT id, login, uprawnienia, zablokowany FROM uzytkownicy WHERE id = ?')
     .get(id) ?? null;
 }
 

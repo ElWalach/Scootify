@@ -1,9 +1,10 @@
 const express = require('express');
-const session = require('express-session');
+const path = require('node:path');
 const { initializeDatabase, getDatabasePath } = require('./database');
 const scooters = require('./scooters');
 const { findUser, findAccountById, createInitialAdmin } = require('./users');
 const { verifyPassword } = require('./passwords');
+const { issueAccessToken, verifyAccessToken, LIFETIME_SECONDS, loadKey } = require('./jwt-service');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '127.0.0.1';
@@ -30,25 +31,33 @@ function isPositiveInt(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
-function requireWrite(req, res, next) {
-  const sessionUser = req.session?.user;
-  if (!sessionUser) {
-    return sendError(res, 401, 'NIEZALOGOWANY', 'Zaloguj się, aby kontynuować.');
+function requireJwt(req, res, next) {
+  const header = req.get('Authorization');
+  if (!header || !/^Bearer [^\s]+$/.test(header)) {
+    return sendError(res, 401, 'BRAK_TOKENU', 'Brak tokenu Bearer.');
   }
-  // Konto sprawdzamy w bazie, nie w sesji – blokada i zmiana uprawnień działają od razu.
-  const account = findAccountById(sessionUser.id);
+  let verified;
+  try {
+    verified = verifyAccessToken(header.slice('Bearer '.length));
+  } catch {
+    return sendError(res, 401, 'NIEPRAWIDLOWY_TOKEN', 'Token jest niepoprawny lub wygasł.');
+  }
+  // Konto sprawdzamy w bazie przy każdym żądaniu – blokada i zmiana uprawnień działają od razu.
+  const account = findAccountById(verified.id);
   if (!account) {
-    return req.session.destroy(() => {
-      sendError(res, 401, 'NIEZALOGOWANY', 'Zaloguj się, aby kontynuować.');
-    });
+    return sendError(res, 401, 'NIEZALOGOWANY', 'Konto nie istnieje.');
   }
   if (account.zablokowany === 1) {
     return sendError(res, 403, 'KONTO_ZABLOKOWANE', 'Konto jest zablokowane.');
   }
-  if (account.uprawnienia < 1) {
+  req.authUser = { id: account.id, login: account.login, uprawnienia: account.uprawnienia };
+  next();
+}
+
+function requireEditor(req, res, next) {
+  if (req.authUser.uprawnienia < 1) {
     return sendError(res, 403, 'BRAK_UPRAWNIEN', 'Operacja wymaga uprawnień serwisanta lub administratora.');
   }
-  sessionUser.uprawnienia = account.uprawnienia;
   next();
 }
 
@@ -101,25 +110,17 @@ function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb', strict: true }));
-  app.use(express.urlencoded({ extended: false, limit: '8kb' }));
-  app.use(session({
-    name: 'scootify-node.sid',
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 20 * 60 * 1000 },
-  }));
 
-  app.get('/', (req, res) => {
-    res.json({ aplikacja: 'Node.js + Express.js', sciezka: '/api/hulajnogi' });
-  });
+  // Frontend z katalogu public/ na tym samym origin co API – bez CORS.
+  app.use(express.static(path.join(__dirname, '..', 'public')));
 
-  app.post('/logowanie', async (req, res, next) => {
+  app.post('/api/auth/login', requireJson, async (req, res, next) => {
     try {
       const login = req.body?.login;
       const password = req.body?.haslo;
-      if (typeof login !== 'string' || typeof password !== 'string') {
-        return sendError(res, 400, 'WALIDACJA', 'Podaj login i hasło');
+      if (typeof login !== 'string' || login.trim().length < 1 || login.trim().length > 64
+        || typeof password !== 'string' || password.length < 1 || password.length > 1024) {
+        return sendError(res, 400, 'WALIDACJA', 'Podaj login i hasło.');
       }
       const user = findUser(login.trim());
       // Bez await Promise byłby prawdziwy i każde hasło przechodziło.
@@ -130,26 +131,20 @@ function createApp() {
       if (user.zablokowany === 1) {
         return sendError(res, 403, 'KONTO_ZABLOKOWANE', 'Konto jest zablokowane.');
       }
-      // Nowe id sesji po zalogowaniu – ochrona przed session fixation.
-      req.session.regenerate((err) => {
-        if (err) return next(err);
-        req.session.user = { id: user.id, login: user.login, uprawnienia: user.uprawnienia };
-        req.session.save((saveErr) => {
-          if (saveErr) return next(saveErr);
-          res.json({ komunikat: 'Zalogowano', login: user.login, uprawnienia: user.uprawnienia });
-        });
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        accessToken: issueAccessToken(user),
+        tokenType: 'Bearer',
+        expiresIn: LIFETIME_SECONDS,
+        user: { id: user.id, login: user.login, uprawnienia: user.uprawnienia },
       });
     } catch (err) {
       next(err);
     }
   });
 
-  app.post('/wyloguj', (req, res, next) => {
-    req.session.destroy((err) => {
-      if (err) return next(err);
-      res.clearCookie('scootify-node.sid', { httpOnly: true, sameSite: 'lax' });
-      res.json({ komunikat: 'Wylogowano' });
-    });
+  app.get('/api/auth/me', requireJwt, (req, res) => {
+    res.json(req.authUser);
   });
 
   app.get('/api/hulajnogi', (req, res) => {
@@ -164,12 +159,12 @@ function createApp() {
     res.json(scooter);
   });
 
-  app.post('/api/hulajnogi', requireWrite, requireJson, validInput, (req, res) => {
+  app.post('/api/hulajnogi', requireJwt, requireEditor, requireJson, validInput, (req, res) => {
     const id = scooters.createScooter(req.body);
     res.status(201).location(`/api/hulajnogi/${id}`).json(scooters.findById(id));
   });
 
-  app.put('/api/hulajnogi/:id', requireWrite, requireJson, validInput, (req, res) => {
+  app.put('/api/hulajnogi/:id', requireJwt, requireEditor, requireJson, validInput, (req, res) => {
     const id = positiveId(req.params.id);
     if (id === null) return sendBadId(res);
     if (!scooters.updateScooter(id, req.body)) {
@@ -211,10 +206,7 @@ function createApp() {
 }
 
 async function main() {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error('W IntelliJ ustaw SESSION_SECRET (minimum 32 znaki)');
-  }
+  loadKey(); // Brak lub zły JWT_SECRET_B64 zatrzymuje start od razu.
   initializeDatabase();
   await createInitialAdmin();
   createApp().listen(PORT, HOST, () => {

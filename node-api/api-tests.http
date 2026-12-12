@@ -4,18 +4,38 @@
 GET {{baseUrl}}/api/hulajnogi
 Accept: application/json
 
-### Jedna hulajnoga
-GET {{baseUrl}}/api/hulajnogi/1
+### Dodanie bez tokenu – 401 BRAK_TOKENU
+POST {{baseUrl}}/api/hulajnogi
+Content-Type: application/json
+
+{
+  "kodQr": "NODE-BEZ-TOKENU",
+  "modelId": 1,
+  "strefaId": 1,
+  "bateria": 90,
+  "szerokosc": 50.0617,
+  "dlugosc": 19.9373
+}
+
+### Logowanie – token JWT zapisuje się w zmiennej globalnej "jwt"
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "admin",
+  "haslo": "WPISZ_HASLO_Z_KONFIGURACJI"
+}
+
+> {% client.test("Logowanie zwraca 200", function () { client.assert(response.status === 200, "Oczekiwano 200"); }); if (response.status === 200) client.global.set('jwt', response.body.accessToken); %}
+
+### Kim jestem (wymaga tokenu)
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{jwt}}
 Accept: application/json
 
-### Logowanie (sesja zapisuje się w klientcie)
-POST {{baseUrl}}/logowanie
-Content-Type: application/x-www-form-urlencoded
-
-login=admin&haslo=TU_WPISZ_HASLO
-
-### Dodanie hulajnogi (wymaga zalogowania)
+### Dodanie hulajnogi – 201
 POST {{baseUrl}}/api/hulajnogi
+Authorization: Bearer {{jwt}}
 Content-Type: application/json
 
 {
@@ -29,8 +49,9 @@ Content-Type: application/json
 
 > {% client.global.set("id", response.body.id); %}
 
-### Aktualizacja dodanej hulajnogi
-PUT {{baseUrl}}/api/hulajnogi/{{id}}
+### Aktualizacja hulajnogi – 200
+PUT {{baseUrl}}/api/hulajnogi/1
+Authorization: Bearer {{jwt}}
 Content-Type: application/json
 
 {
@@ -42,41 +63,7 @@ Content-Type: application/json
   "dlugosc": 19.9373
 }
 
-### Nieistniejąca hulajnoga – 404
-GET {{baseUrl}}/api/hulajnogi/999999
+### Zepsuty token – 401 NIEPRAWIDLOWY_TOKEN
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.nieprawidlowy.podpis
 Accept: application/json
-
-### Zły Content-Type – 415
-POST {{baseUrl}}/api/hulajnogi
-Content-Type: text/plain
-
-{ "kodQr": "X" }
-
-### Niepoprawne dane – 400
-POST {{baseUrl}}/api/hulajnogi
-Content-Type: application/json
-
-{
-  "kodQr": "zle kody!",
-  "modelId": -1,
-  "strefaId": 1,
-  "bateria": 150,
-  "szerokosc": 95,
-  "dlugosc": 19.9
-}
-
-### Wylogowanie
-POST {{baseUrl}}/wyloguj
-
-### Po wylogowaniu – 401
-POST {{baseUrl}}/api/hulajnogi
-Content-Type: application/json
-
-{
-  "kodQr": "NODE-PO-WYLOGOWANIU",
-  "modelId": 1,
-  "strefaId": 1,
-  "bateria": 90,
-  "szerokosc": 50.0617,
-  "dlugosc": 19.9373
-}
